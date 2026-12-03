@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Membri",
+        "feishu": {
+          "title": "Editează ID-ul Feishu",
+          "description": "Notificările viitoare din Plane pentru acest membru vor fi trimise în contul Feishu introdus.",
+          "contact": "Număr de telefon sau e-mail în Feishu",
+          "submit": "Caută și conectează",
+          "invalid_contact": "Introdu un număr de telefon sau o adresă de e-mail validă.",
+          "not_found": "Nu s-a găsit un singur cont Feishu corespondent. Verifică datele de contact și accesul aplicației.",
+          "already_bound": "Acest cont Feishu este deja conectat la alt membru."
+        },
         "add_member": "Adaugă membru",
         "pending_invites": "Invitații în așteptare",
         "invitations_sent_successfully": "Invitațiile au fost trimise cu succes",

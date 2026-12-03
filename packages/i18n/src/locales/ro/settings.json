@@ -87,7 +87,9 @@
     "work": "Muncă",
     "details": {
       "joined_on": "S-a înscris la",
-      "time_zone": "Fus orar"
+      "time_zone": "Fus orar",
+      "feishu_id": "ID Feishu",
+      "message_on_feishu": "Trimite un mesaj în Feishu"
     },
     "stats": {
       "workload": "Volum de muncă",

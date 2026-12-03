@@ -7,7 +7,8 @@
 // ui
 import { observer } from "mobx-react";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronDownOutline, RightSidePaneOutline, YourWorkOutline } from "@makeplane/propel/icons";
+import { ChatOutline, ChevronDownOutline, RightSidePaneOutline, YourWorkOutline } from "@makeplane/propel/icons";
+import { Button, ButtonLabel } from "@makeplane/propel/elements/button";
 import { PROFILE_VIEWER_TAB, PROFILE_ADMINS_TAB, EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import type { IUserProfileProjectSegregation } from "@plane/types";
@@ -50,15 +51,17 @@ export const UserProfileHeader = observer(function UserProfileHeader(props: TUse
 
   const tabsList = isAuthorized ? [...PROFILE_VIEWER_TAB, ...PROFILE_ADMINS_TAB] : PROFILE_VIEWER_TAB;
 
-  const userName = `${userProjectsData?.user_data?.first_name} ${userProjectsData?.user_data?.last_name}`;
+  const userData = userProjectsData?.user_data;
+  const userName = [userData?.first_name, userData?.last_name].filter(Boolean).join(" ") || userData?.display_name;
+  const feishuMessageLabel = t("profile.details.message_on_feishu");
 
   const isCurrentUser = currentUser?.id === userId;
 
   const breadcrumbLabel = isCurrentUser ? t("profile.page_label") : `${userName} ${t("profile.work")}`;
 
   return (
-    <Header>
-      <Header.LeftItem>
+    <Header className="min-w-0 flex-1">
+      <Header.LeftItem className="min-w-0 overflow-hidden">
         <Breadcrumbs>
           <Breadcrumbs.Item
             component={
@@ -71,7 +74,28 @@ export const UserProfileHeader = observer(function UserProfileHeader(props: TUse
           />
         </Breadcrumbs>
       </Header.LeftItem>
-      <Header.RightItem>
+      <Header.RightItem className="shrink-0">
+        {userData?.feishu && (
+          <Button
+            variant="secondary"
+            size="sm"
+            stretch="auto"
+            render={
+              <a
+                href={userData.feishu.chat_url}
+                aria-label={feishuMessageLabel}
+                title={feishuMessageLabel}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Icon icon={ChatOutline} />
+                <span className="hidden sm:inline">
+                  <ButtonLabel>{feishuMessageLabel}</ButtonLabel>
+                </span>
+              </a>
+            }
+          />
+        )}
         <div className="hidden md:flex md:items-center">{showProfileIssuesFilter && <ProfileIssuesFilter />}</div>
         <div className="flex gap-4 md:hidden">
           <Menu>

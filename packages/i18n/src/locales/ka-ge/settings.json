@@ -87,7 +87,9 @@
     "work": "სამუშაო",
     "details": {
       "joined_on": "შეერთებულია",
-      "time_zone": "დროის სარტყელი"
+      "time_zone": "დროის სარტყელი",
+      "feishu_id": "Feishu-ის ID",
+      "message_on_feishu": "შეტყობინების გაგზავნა Feishu-ში"
     },
     "stats": {
       "workload": "დატვირთვა",

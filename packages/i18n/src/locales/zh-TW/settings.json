@@ -87,7 +87,9 @@
     "work": "工作",
     "details": {
       "joined_on": "加入於",
-      "time_zone": "時區"
+      "time_zone": "時區",
+      "feishu_id": "Feishu ID",
+      "message_on_feishu": "在 Feishu 傳送訊息"
     },
     "stats": {
       "workload": "工作量",

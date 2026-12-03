@@ -87,7 +87,9 @@
     "work": "Werk",
     "details": {
       "joined_on": "Lid geworden op",
-      "time_zone": "Tijdzone"
+      "time_zone": "Tijdzone",
+      "feishu_id": "Feishu-ID",
+      "message_on_feishu": "Bericht sturen in Feishu"
     },
     "stats": {
       "workload": "Werklast",

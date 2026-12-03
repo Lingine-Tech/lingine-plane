@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Członkowie",
+        "feishu": {
+          "title": "Edytuj ID w Feishu",
+          "description": "Przyszłe powiadomienia z Plane dla tego członka trafią na podane konto Feishu.",
+          "contact": "Numer telefonu lub e-mail w Feishu",
+          "submit": "Wyszukaj i połącz",
+          "invalid_contact": "Podaj prawidłowy numer telefonu lub adres e-mail.",
+          "not_found": "Nie znaleziono jednego pasującego konta Feishu. Sprawdź dane kontaktowe i dostęp aplikacji.",
+          "already_bound": "To konto Feishu jest już połączone z innym członkiem."
+        },
         "add_member": "Dodaj członka",
         "pending_invites": "Oczekujące zaproszenia",
         "invitations_sent_successfully": "Zaproszenia wysłano pomyślnie",

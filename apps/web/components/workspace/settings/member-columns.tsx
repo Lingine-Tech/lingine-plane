@@ -54,54 +54,52 @@ type AccountTypeProps = {
 
 export function NameColumn(props: NameProps) {
   const { rowData, workspaceSlug, isAdmin, currentUser, setRemoveMemberModal } = props;
-  // plane hooks
   const { t } = useTranslation();
-  // derived values
   const { avatar_url, display_name, email, first_name, id, last_name } = rowData.member;
   const isSuspended = rowData.is_active === false;
+  const name = [first_name, last_name].filter(Boolean).join(" ") || display_name || email || t("profile.label");
 
   return (
-    <div className="group relative">
-      <div className="flex w-72 items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-2 overflow-hidden">
-          {isSuspended ? (
-            <span className="flex shrink-0 rounded-full bg-layer-1">
-              <DeactivatedUserOutline className="size-6 text-placeholder" />
-            </span>
-          ) : (
-            <Link href={`/${workspaceSlug}/profile/${id}`} className="flex shrink-0">
-              <Avatar size="sm" src={getFileURL(avatar_url ?? "")} alt={display_name || email} />
-            </Link>
-          )}
-          <span className="truncate">
-            {first_name} {last_name}
+    <div className="flex max-w-72 min-w-40 items-center gap-1">
+      {isSuspended ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex shrink-0 rounded-full bg-layer-1">
+            <DeactivatedUserOutline className="size-6 text-placeholder" />
           </span>
+          <span className="truncate">{name}</span>
         </div>
-
-        {!isSuspended && (isAdmin || id === currentUser?.id) && (
-          <div className="opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
-            <Menu>
-              <MenuTrigger
-                render={
-                  <IconButton
-                    variant="ghost"
-                    size="sm"
-                    aria-label={t("aria_labels.common.more_actions")}
-                    icon={<Icon icon={MoreHorizontalOutline} />}
-                  />
-                }
+      ) : (
+        <Link
+          href={`/${workspaceSlug}/profile/${id}`}
+          className="flex min-w-0 items-center gap-2 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-accent-strong"
+        >
+          <span aria-hidden className="shrink-0">
+            <Avatar size="sm" src={getFileURL(avatar_url ?? "")} alt={name} />
+          </span>
+          <span className="truncate">{name}</span>
+        </Link>
+      )}
+      {!isSuspended && (isAdmin || id === currentUser?.id) && (
+        <Menu>
+          <MenuTrigger
+            render={
+              <IconButton
+                variant="ghost"
+                size="sm"
+                aria-label={t("aria_labels.common.more_actions")}
+                icon={<Icon icon={MoreHorizontalOutline} />}
               />
-              <MenuContent side="bottom" align="end">
-                <MenuItem
-                  icon={<Icon icon={DeleteOutline} />}
-                  label={id === currentUser?.id ? t("leave") : t("remove")}
-                  onClick={() => setRemoveMemberModal(rowData)}
-                />
-              </MenuContent>
-            </Menu>
-          </div>
-        )}
-      </div>
+            }
+          />
+          <MenuContent side="bottom" align="end">
+            <MenuItem
+              icon={<Icon icon={DeleteOutline} />}
+              label={id === currentUser?.id ? t("leave") : t("remove")}
+              onClick={() => setRemoveMemberModal(rowData)}
+            />
+          </MenuContent>
+        </Menu>
+      )}
     </div>
   );
 }

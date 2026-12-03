@@ -87,7 +87,9 @@
     "work": "Công việc",
     "details": {
       "joined_on": "Tham gia vào",
-      "time_zone": "Múi giờ"
+      "time_zone": "Múi giờ",
+      "feishu_id": "ID Feishu",
+      "message_on_feishu": "Gửi tin nhắn trên Feishu"
     },
     "stats": {
       "workload": "Khối lượng công việc",

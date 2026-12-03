@@ -26,6 +26,7 @@ export interface IWorkspaceMembership {
   member: string;
   role: EUserPermissions;
   is_active?: boolean;
+  feishu_chat_url?: string | null;
 }
 
 export interface IWorkspaceMemberStore {
@@ -50,6 +51,7 @@ export interface IWorkspaceMemberStore {
   fetchWorkspaceMemberInvitations: (workspaceSlug: string) => Promise<IWorkspaceMemberInvitation[]>;
   // crud actions
   updateMember: (workspaceSlug: string, userId: string, data: { role: EUserPermissions }) => Promise<void>;
+  setMemberFeishuChatUrl: (workspaceSlug: string, userId: string, chatUrl: string) => void;
   removeMemberFromWorkspace: (workspaceSlug: string, userId: string) => Promise<void>;
   // invite actions
   inviteMembersToWorkspace: (workspaceSlug: string, data: IWorkspaceBulkInviteFormData) => Promise<void>;
@@ -209,6 +211,7 @@ export class WorkspaceMemberStore implements IWorkspaceMemberStore {
       role: workspaceMember.role,
       member: this.memberRoot?.memberMap?.[workspaceMember.member],
       is_active: workspaceMember.is_active,
+      feishu_chat_url: workspaceMember.feishu_chat_url,
     };
     return memberDetails;
   });
@@ -242,11 +245,20 @@ export class WorkspaceMemberStore implements IWorkspaceMemberStore {
             member: member.member.id,
             role: member.role,
             is_active: member.is_active,
+            feishu_chat_url: member.feishu_chat_url,
           });
         });
       });
       return response;
     });
+
+  setMemberFeishuChatUrl = (workspaceSlug: string, userId: string, chatUrl: string) => {
+    const membership = this.workspaceMemberMap[workspaceSlug]?.[userId];
+    if (!membership) return;
+    runInAction(() => {
+      membership.feishu_chat_url = chatUrl;
+    });
+  };
 
   /**
    * @description update the role of a workspace member

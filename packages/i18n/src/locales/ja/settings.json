@@ -87,7 +87,9 @@
     "work": "作業",
     "details": {
       "joined_on": "参加日",
-      "time_zone": "タイムゾーン"
+      "time_zone": "タイムゾーン",
+      "feishu_id": "Feishu ID",
+      "message_on_feishu": "Feishu でメッセージを送る"
     },
     "stats": {
       "workload": "作業負荷",

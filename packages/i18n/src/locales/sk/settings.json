@@ -87,7 +87,9 @@
     "work": "Práca",
     "details": {
       "joined_on": "Pripojený dňa",
-      "time_zone": "Časové pásmo"
+      "time_zone": "Časové pásmo",
+      "feishu_id": "ID vo Feishu",
+      "message_on_feishu": "Napísať správu vo Feishu"
     },
     "stats": {
       "workload": "Vyťaženie",

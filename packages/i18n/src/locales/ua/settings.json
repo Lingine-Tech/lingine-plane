@@ -87,7 +87,9 @@
     "work": "Робота",
     "details": {
       "joined_on": "Приєднався",
-      "time_zone": "Часовий пояс"
+      "time_zone": "Часовий пояс",
+      "feishu_id": "ID у Feishu",
+      "message_on_feishu": "Написати у Feishu"
     },
     "stats": {
       "workload": "Навантаження",

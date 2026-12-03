@@ -174,6 +174,7 @@ export interface IUserProfileProjectSegregation {
   user_data: Pick<IUser, "avatar_url" | "cover_image_url" | "display_name" | "first_name" | "last_name"> & {
     date_joined: Date;
     user_timezone: string;
+    feishu?: { open_id: string; chat_url: string };
   };
 }
 

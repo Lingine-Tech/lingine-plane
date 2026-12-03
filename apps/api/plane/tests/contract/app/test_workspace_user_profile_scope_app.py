@@ -129,6 +129,17 @@ class TestWorkspaceUserProfileStatsScope:
         assert {str(row["cycle__id"]) for row in response.data["present_cycles"]} == {str(present_cycle.id)}
 
     @pytest.mark.django_db
+    def test_unset_state_is_not_a_profile_chart_group(self, session_client, workspace, project, create_user):
+        issue = _make_issue("Issue without a state", project, workspace, create_user)
+        Issue.objects.filter(pk=issue.id).update(state=None)
+        IssueAssignee.objects.create(issue=issue, assignee=create_user, project=project, workspace=workspace)
+
+        response = session_client.get(STATS_URL.format(slug=workspace.slug, user_id=create_user.id))
+        assert response.status_code == status.HTTP_200_OK
+        assert list(response.data["state_distribution"]) == []
+        assert response.data["assigned_issues"] == 1
+
+    @pytest.mark.django_db
     def test_cycle_from_another_project_is_hidden(self, workspace, project, create_user):
         """A cycle row whose cycle is in a different project than its issue is not reported."""
         member = _make_user("member")

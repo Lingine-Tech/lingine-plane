@@ -87,7 +87,9 @@
     "work": "Pekerjaan",
     "details": {
       "joined_on": "Bergabung pada",
-      "time_zone": "Zona waktu"
+      "time_zone": "Zona waktu",
+      "feishu_id": "ID Feishu",
+      "message_on_feishu": "Kirim pesan di Feishu"
     },
     "stats": {
       "workload": "Beban kerja",

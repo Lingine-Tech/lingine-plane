@@ -14,6 +14,7 @@ import type { IWorkspaceMember } from "@plane/types";
 import { DataTable } from "@/components/common/data-table";
 import { MembersLayoutLoader } from "@/components/ui/loader/layouts/members-layout-loader";
 import { ConfirmWorkspaceMemberRemove } from "@/components/workspace/confirm-workspace-member-remove";
+import { FeishuBindingDialog } from "@/components/workspace/settings/feishu-binding-dialog";
 import type { RowData } from "@/components/workspace/settings/member-columns";
 // hooks
 import { useMember } from "@/hooks/store/use-member";
@@ -29,7 +30,8 @@ type Props = {
 
 export const WorkspaceMembersListItem = observer(function WorkspaceMembersListItem(props: Props) {
   const { memberDetails } = props;
-  const { columns, workspaceSlug, removeMemberModal, setRemoveMemberModal } = useMemberColumns();
+  const { columns, workspaceSlug, removeMemberModal, setRemoveMemberModal, feishuMember, setFeishuMember } =
+    useMemberColumns();
   // router
   const router = useAppRouter();
   // store hooks
@@ -94,6 +96,15 @@ export const WorkspaceMembersListItem = observer(function WorkspaceMembersListIt
     // propel: a bounded flex column so the Table frame shrinks to the settings page's height and
     // scrolls in its own viewport (the sticky header sticks to that viewport).
     <div className="flex min-h-0 grow flex-col [&_tr[data-suspended]]:opacity-60">
+      {feishuMember && workspaceSlug && (
+        <FeishuBindingDialog
+          key={feishuMember.member.id}
+          workspaceSlug={workspaceSlug}
+          userId={feishuMember.member.id}
+          memberName={feishuMember.member.display_name || feishuMember.member.email || feishuMember.member.id}
+          onClose={() => setFeishuMember(null)}
+        />
+      )}
       {removeMemberModal && (
         <ConfirmWorkspaceMemberRemove
           isOpen={removeMemberModal.member.id.length > 0}

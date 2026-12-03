@@ -87,7 +87,9 @@
     "work": "İş",
     "details": {
       "joined_on": "Katılma tarihi",
-      "time_zone": "Saat Dilimi"
+      "time_zone": "Saat Dilimi",
+      "feishu_id": "Feishu ID",
+      "message_on_feishu": "Feishu üzerinden mesaj gönder"
     },
     "stats": {
       "workload": "İş Yükü",

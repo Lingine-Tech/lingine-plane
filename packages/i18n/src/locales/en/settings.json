@@ -87,7 +87,9 @@
     "work": "Work",
     "details": {
       "joined_on": "Joined on",
-      "time_zone": "Timezone"
+      "time_zone": "Timezone",
+      "feishu_id": "Feishu ID",
+      "message_on_feishu": "Message on Feishu"
     },
     "stats": {
       "workload": "Workload",

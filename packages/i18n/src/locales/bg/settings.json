@@ -87,7 +87,9 @@
     "work": "Работа",
     "details": {
       "joined_on": "Присъединяване на",
-      "time_zone": "Часова зона"
+      "time_zone": "Часова зона",
+      "feishu_id": "ID във Feishu",
+      "message_on_feishu": "Изпрати съобщение във Feishu"
     },
     "stats": {
       "workload": "Натовареност",

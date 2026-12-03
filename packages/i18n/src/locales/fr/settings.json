@@ -87,7 +87,9 @@
     "work": "Travail",
     "details": {
       "joined_on": "Inscrit le",
-      "time_zone": "Fuseau horaire"
+      "time_zone": "Fuseau horaire",
+      "feishu_id": "ID Feishu",
+      "message_on_feishu": "Envoyer un message sur Feishu"
     },
     "stats": {
       "workload": "Charge de travail",

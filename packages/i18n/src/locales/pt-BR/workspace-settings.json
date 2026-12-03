@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Membros",
+        "feishu": {
+          "title": "Editar ID do Feishu",
+          "description": "As próximas notificações do Plane para este membro serão enviadas à conta do Feishu informada.",
+          "contact": "Telefone ou e-mail no Feishu",
+          "submit": "Buscar e vincular",
+          "invalid_contact": "Informe um número de telefone ou endereço de e-mail válido.",
+          "not_found": "Não foi possível identificar uma única conta do Feishu. Verifique o contato e o acesso do aplicativo.",
+          "already_bound": "Esta conta do Feishu já está vinculada a outro membro."
+        },
         "add_member": "Adicionar membro",
         "pending_invites": "Convites pendentes",
         "invitations_sent_successfully": "Convites enviados com sucesso",

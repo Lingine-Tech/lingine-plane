@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Thành viên",
+        "feishu": {
+          "title": "Chỉnh sửa ID Feishu",
+          "description": "Các thông báo Plane sau này của thành viên này sẽ được gửi đến tài khoản Feishu bạn nhập.",
+          "contact": "Số điện thoại hoặc email trên Feishu",
+          "submit": "Tra cứu và liên kết",
+          "invalid_contact": "Nhập số điện thoại hoặc địa chỉ email hợp lệ.",
+          "not_found": "Không xác định được một tài khoản Feishu duy nhất. Hãy kiểm tra thông tin liên hệ và quyền truy cập của ứng dụng.",
+          "already_bound": "Tài khoản Feishu này đã được liên kết với thành viên khác."
+        },
         "add_member": "Thêm thành viên",
         "pending_invites": "Lời mời đang chờ xử lý",
         "invitations_sent_successfully": "Đã gửi lời mời thành công",

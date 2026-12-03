@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Členové",
+        "feishu": {
+          "title": "Upravit Feishu ID",
+          "description": "Budoucí oznámení z Plane pro tohoto člena budou chodit na zadaný účet Feishu.",
+          "contact": "Telefon nebo e-mail ve Feishu",
+          "submit": "Vyhledat a propojit",
+          "invalid_contact": "Zadejte platné telefonní číslo nebo e-mailovou adresu.",
+          "not_found": "Nepodařilo se najít jediný odpovídající účet Feishu. Zkontrolujte kontakt a přístup aplikace.",
+          "already_bound": "Tento účet Feishu je už propojen s jiným členem."
+        },
         "add_member": "Přidat člena",
         "pending_invites": "Čekající pozvánky",
         "invitations_sent_successfully": "Pozvánky úspěšně odeslány",

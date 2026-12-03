@@ -87,7 +87,9 @@
     "work": "작업",
     "details": {
       "joined_on": "가입일",
-      "time_zone": "시간대"
+      "time_zone": "시간대",
+      "feishu_id": "Feishu ID",
+      "message_on_feishu": "Feishu로 메시지 보내기"
     },
     "stats": {
       "workload": "작업량",
