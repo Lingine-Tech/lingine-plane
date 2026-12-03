@@ -27,6 +27,7 @@ import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifi
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useProject } from "@/hooks/store/use-project";
+import { useExpandedSubIssues } from "@/hooks/use-expanded-sub-issues";
 import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-redirection";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
@@ -72,7 +73,7 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
     isEpic = false,
   } = props;
   // states
-  const [isExpanded, setExpanded] = useState<boolean>(false);
+  const [isExpanded, setExpanded] = useState(nestingLevel < 3 && !isEpic);
   // store hooks
   const { subIssues: subIssuesStore } = useIssueDetail(isEpic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES);
   const { issueMap } = useIssues();
@@ -143,7 +144,6 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
             containerRef={containerRef}
             spreadsheetColumnsList={spreadsheetColumnsList}
             selectionHelpers={selectionHelpers}
-            shouldRenderByDefault={isExpanded}
           />
         ))}
     </>
@@ -195,7 +195,8 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
   const { workspaceSlug, projectId } = useParams();
   // hooks
   const { getProjectIdentifierById } = useProject();
-  const { getIsIssuePeeked, peekIssue } = useIssueDetail(isEpic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES);
+  const serviceType = isEpic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES;
+  const { getIsIssuePeeked, peekIssue } = useIssueDetail(serviceType);
   const { handleRedirection } = useIssuePeekOverviewRedirection(isEpic);
   const { isMobile } = usePlatformOS();
 
@@ -203,9 +204,10 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
   const handleIssuePeekOverview = (issue: TIssue) =>
     handleRedirection(workspaceSlug?.toString(), issue, isMobile, nestingLevel);
 
-  const { subIssues: subIssuesStore, issue } = useIssueDetail();
+  const { issue } = useIssueDetail();
 
   const issueDetail = issue.getIssueById(issueId);
+  useExpandedSubIssues(workspaceSlug, issueDetail, isExpanded, serviceType);
 
   const subIssueIndentation = `${spacingLeft}px`;
 
@@ -234,11 +236,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
     if (nestingLevel >= 3) {
       handleIssuePeekOverview(issueDetail);
     } else {
-      setExpanded((prevState) => {
-        if (!prevState && workspaceSlug && issueDetail && issueDetail.project_id)
-          subIssuesStore.fetchSubIssues(workspaceSlug.toString(), issueDetail.project_id, issueDetail.id);
-        return !prevState;
-      });
+      setExpanded((expanded) => !expanded);
     }
   };
 
@@ -387,6 +385,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
         <div className="flex items-center justify-center">
           {/* Revealed on row hover, while focused from the keyboard, and while its menu is open. */}
           <div
+            role="presentation"
             className={cn(
               "opacity-0 transition-opacity group-hover/spreadsheet-row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100",
               { "opacity-100": isMenuActive }
