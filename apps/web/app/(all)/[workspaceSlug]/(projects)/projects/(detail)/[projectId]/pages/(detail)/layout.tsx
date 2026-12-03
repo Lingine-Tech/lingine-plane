@@ -5,7 +5,7 @@
  */
 
 // component
-import { Outlet } from "react-router";
+import { Outlet, redirect } from "react-router";
 import useSWR from "swr";
 import { AppHeader } from "@/components/core/app-header";
 import { ContentWrapper } from "@/components/core/content-wrapper";
@@ -14,6 +14,10 @@ import { EPageStoreType, usePageStore } from "@/hooks/store";
 // local components
 import type { Route } from "./+types/layout";
 import { PageDetailsHeader } from "./header";
+
+export function clientLoader({ params: { workspaceSlug, projectId } }: Route.ClientLoaderArgs) {
+  return redirect(`/${workspaceSlug}/projects/${projectId}/issues/`);
+}
 
 export default function ProjectPageDetailsLayout({ params }: Route.ComponentProps) {
   const { workspaceSlug, projectId } = params;
