@@ -5,11 +5,13 @@
 # Python imports
 import copy
 import json
+from functools import partial
 
 # Django imports
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 from django.db.models import (
     Count,
     Exists,
@@ -1136,6 +1138,7 @@ class IssueBulkUpdateDateEndpoint(BaseAPIView):
         issues = list(Issue.objects.filter(id__in=issue_ids, workspace__slug=slug, project_id=project_id))
         issues_dict = {str(issue.id): issue for issue in issues}
         issues_to_update = []
+        date_changes = []
 
         for update in updates:
             issue_id = update["id"]
@@ -1153,34 +1156,33 @@ class IssueBulkUpdateDateEndpoint(BaseAPIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            if start_date:
-                issue_activity.delay(
-                    type="issue.activity.updated",
-                    requested_data=json.dumps({"start_date": update.get("start_date")}),
-                    current_instance=json.dumps({"start_date": str(issue.start_date)}),
-                    issue_id=str(issue_id),
-                    actor_id=str(request.user.id),
-                    project_id=str(project_id),
-                    epoch=epoch,
-                )
-                issue.start_date = start_date
+            new_dates = {
+                field: value for field, value in (("start_date", start_date), ("target_date", target_date)) if value
+            }
+            if new_dates:
+                old_dates = {field: getattr(issue, field) for field in new_dates}
+                for field, value in new_dates.items():
+                    setattr(issue, field, value)
                 issues_to_update.append(issue)
+                date_changes.append((issue_id, new_dates, old_dates))
 
-            if target_date:
-                issue_activity.delay(
-                    type="issue.activity.updated",
-                    requested_data=json.dumps({"target_date": update.get("target_date")}),
-                    current_instance=json.dumps({"target_date": str(issue.target_date)}),
-                    issue_id=str(issue_id),
-                    actor_id=str(request.user.id),
-                    project_id=str(project_id),
-                    epoch=epoch,
-                )
-                issue.target_date = target_date
-                issues_to_update.append(issue)
-
-        # Bulk update issues
         Issue.objects.bulk_update(issues_to_update, ["start_date", "target_date"])
+
+        # Activity consumers must only see date edits that were successfully saved.
+        for issue_id, new_dates, old_dates in date_changes:
+            transaction.on_commit(
+                partial(
+                    issue_activity.delay,
+                    type="issue.activity.updated",
+                    requested_data=json.dumps(new_dates),
+                    current_instance=json.dumps(old_dates, cls=DjangoJSONEncoder),
+                    issue_id=str(issue_id),
+                    actor_id=str(request.user.id),
+                    project_id=str(project_id),
+                    epoch=epoch,
+                ),
+                robust=True,
+            )
 
         return Response({"message": "Issues updated successfully"}, status=status.HTTP_200_OK)
 

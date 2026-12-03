@@ -9,6 +9,7 @@ from uuid import UUID
 
 
 # Module imports
+from plane.bgtasks.feishu_notification_task import enqueue_feishu_issue_notifications
 from plane.utils.exception_logger import log_exception
 from plane.db.models import (
     IssueMention,
@@ -199,6 +200,8 @@ def notifications(
     requested_data,
     current_instance,
 ):
+    project = None
+    created_notifications = []
     try:
         issue_activities_created = (
             json.loads(issue_activities_created) if issue_activities_created is not None else None
@@ -218,6 +221,7 @@ def notifications(
             "issue_draft.activity.updated",
             "issue_draft.activity.deleted",
         ]:
+            project = Project.objects.get(pk=project_id)
             # Create Notifications
             bulk_notifications = []
             bulk_email_logs = []
@@ -298,8 +302,6 @@ def notifications(
                     )
                 except Exception:
                     pass
-
-            project = Project.objects.get(pk=project_id)
 
             issue_assignees = IssueAssignee.objects.filter(
                 issue_id=issue_id,
@@ -667,9 +669,17 @@ def notifications(
                 removed_mention=removed_mention,
             )
             # Bulk create notifications
-            Notification.objects.bulk_create(bulk_notifications, batch_size=100)
+            created_notifications = Notification.objects.bulk_create(bulk_notifications, batch_size=100)
             EmailNotificationLog.objects.bulk_create(bulk_email_logs, batch_size=100, ignore_conflicts=True)
-        return
     except Exception as e:
         log_exception(e)
-        return
+    finally:
+        if project is not None:
+            # Combine persisted inbox notifications with the assignment/assignee summary in one card.
+            enqueue_feishu_issue_notifications(
+                project=project,
+                issue_id=issue_id,
+                event_type=type,
+                activity_ids=[activity["id"] for activity in (issue_activities_created or [])],
+                notification_ids=[str(notification.id) for notification in created_notifications],
+            )
