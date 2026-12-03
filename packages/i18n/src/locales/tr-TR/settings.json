@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Örnek yönetimi",
+    "setup": "Plane örneğinizi kurun",
+    "setup_description": "Kurulumdan sonra bu Plane örneğini yönetebilirsiniz.",
+    "security_description": "Örneğinizi korumak için örnek genelindeki ayarları yapılandırın.",
+    "name": "Örnek adı",
+    "id": "Örnek ID’si",
+    "telemetry": "Telemetri",
+    "collect_usage": "Plane’in anonim kullanım verisi toplamasına izin verin",
+    "usage_description": "Plane ürünü iyileştirmek için anonim kullanım verilerini kullanır. Kişilerin kimliğini belirleyebilecek bilgiler toplanmaz.",
+    "telemetry_policy": "Telemetri politikası",
+    "ai": "Yapay zekâ",
+    "images": "Plane’deki görseller"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {
@@ -73,7 +87,9 @@
     "work": "İş",
     "details": {
       "joined_on": "Katılma tarihi",
-      "time_zone": "Saat Dilimi"
+      "time_zone": "Saat Dilimi",
+      "feishu_id": "Feishu ID",
+      "message_on_feishu": "Feishu üzerinden mesaj gönder"
     },
     "stats": {
       "workload": "İş Yükü",

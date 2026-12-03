@@ -17,6 +17,7 @@ from .draft import (
 )
 from .estimate import Estimate, EstimatePoint
 from .exporter import ExporterHistory
+from .feishu import FeishuUserBinding
 from .importer import Importer
 from .intake import Intake, IntakeIssue
 from .integration import (

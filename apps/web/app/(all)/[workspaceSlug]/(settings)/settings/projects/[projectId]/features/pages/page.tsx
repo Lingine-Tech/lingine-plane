@@ -5,6 +5,7 @@
  */
 
 import { observer } from "mobx-react";
+import { redirect } from "react-router";
 // plane imports
 import { useTranslation } from "@plane/i18n";
 // components
@@ -20,6 +21,10 @@ import { useUserPermissions } from "@/hooks/store/user";
 // local imports
 import type { Route } from "./+types/page";
 import { FeaturesPagesProjectSettingsHeader } from "./header";
+
+export function clientLoader({ params: { workspaceSlug, projectId } }: Route.ClientLoaderArgs) {
+  return redirect(`/${workspaceSlug}/settings/projects/${projectId}/`);
+}
 
 function FeaturesPagesSettingsPage({ params }: Route.ComponentProps) {
   const { workspaceSlug, projectId } = params;

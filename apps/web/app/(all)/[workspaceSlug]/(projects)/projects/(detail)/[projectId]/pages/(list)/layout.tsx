@@ -5,11 +5,16 @@
  */
 
 // components
-import { Outlet } from "react-router";
+import { Outlet, redirect } from "react-router";
 import { AppHeader } from "@/components/core/app-header";
 import { ContentWrapper } from "@/components/core/content-wrapper";
 // local components
 import { PagesListHeader } from "./header";
+import type { Route } from "./+types/layout";
+
+export function clientLoader({ params: { workspaceSlug, projectId } }: Route.ClientLoaderArgs) {
+  return redirect(`/${workspaceSlug}/projects/${projectId}/issues/`);
+}
 
 export default function ProjectPagesListLayout() {
   return (

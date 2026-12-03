@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Administrarea instanței",
+    "setup": "Configurați instanța Plane",
+    "setup_description": "După configurare, puteți administra această instanță Plane.",
+    "security_description": "Configurați setările generale pentru a vă securiza instanța.",
+    "name": "Numele instanței",
+    "id": "ID-ul instanței",
+    "telemetry": "Telemetrie",
+    "collect_usage": "Permiteți Plane să colecteze date anonime despre utilizare",
+    "usage_description": "Plane folosește date anonime despre utilizare pentru a îmbunătăți produsul. Nu sunt colectate informații care permit identificarea persoanelor.",
+    "telemetry_policy": "Politica de telemetrie",
+    "ai": "Inteligență artificială",
+    "images": "Imagini în Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {
@@ -73,7 +87,9 @@
     "work": "Muncă",
     "details": {
       "joined_on": "S-a înscris la",
-      "time_zone": "Fus orar"
+      "time_zone": "Fus orar",
+      "feishu_id": "ID Feishu",
+      "message_on_feishu": "Trimite un mesaj în Feishu"
     },
     "stats": {
       "workload": "Volum de muncă",

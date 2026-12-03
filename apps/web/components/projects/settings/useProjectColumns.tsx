@@ -12,6 +12,7 @@ import { renderFormattedDate } from "@plane/utils";
 // components
 import { MemberHeaderColumn } from "@/components/project/member-header-column";
 import { AccountTypeColumn, NameColumn } from "@/components/project/settings/member-columns";
+import { useFeishuMemberColumns } from "@/components/workspace/settings/feishu-member-columns";
 // hooks
 import { useMember } from "@/hooks/store/use-member";
 import { useUser, useUserPermissions } from "@/hooks/store/user";
@@ -30,6 +31,7 @@ export const useProjectColumns = (props: TUseProjectColumnsProps) => {
   const { projectId, workspaceSlug } = props;
   // states
   const [removeMemberModal, setRemoveMemberModal] = useState<RowData | null>(null);
+  const [feishuMember, setFeishuMember] = useState<RowData | null>(null);
 
   // store hooks
   const { data: currentUser } = useUser();
@@ -46,6 +48,8 @@ export const useProjectColumns = (props: TUseProjectColumnsProps) => {
     workspaceSlug.toString(),
     projectId.toString()
   );
+  const canEditFeishu = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.WORKSPACE, workspaceSlug);
+  const feishuColumns = useFeishuMemberColumns<RowData>(canEditFeishu, setFeishuMember);
   const currentProjectRole =
     getProjectRoleByWorkspaceSlugAndProjectId(workspaceSlug.toString(), projectId.toString()) ?? EUserPermissions.GUEST;
 
@@ -78,6 +82,7 @@ export const useProjectColumns = (props: TUseProjectColumnsProps) => {
         />
       ),
     },
+    ...feishuColumns,
     {
       key: "Display Name",
       content: "Display name",
@@ -138,6 +143,8 @@ export const useProjectColumns = (props: TUseProjectColumnsProps) => {
     columns,
     removeMemberModal,
     setRemoveMemberModal,
+    feishuMember,
+    setFeishuMember,
     displayFilters,
     handleDisplayFilterUpdate,
   };

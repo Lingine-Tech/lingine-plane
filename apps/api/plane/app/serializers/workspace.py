@@ -28,6 +28,7 @@ from plane.db.models import (
     WorkspaceUserPreference,
 )
 from plane.utils.constants import RESTRICTED_WORKSPACE_SLUGS
+from plane.utils.feishu import feishu_chat_url
 from plane.utils.url import contains_url
 from plane.utils.content_validator import (
     validate_html_content,
@@ -121,6 +122,13 @@ class WorkspaceMemberMeSerializer(BaseSerializer):
 
 class WorkspaceMemberAdminSerializer(WorkSpaceMemberSerializer):
     member = UserAdminLiteSerializer(read_only=True)
+    feishu_chat_url = serializers.SerializerMethodField()
+
+    def get_feishu_chat_url(self, obj):
+        open_id = getattr(obj, "feishu_open_id", None)
+        if open_id and obj.is_active and obj.member.is_active and not obj.member.is_bot:
+            return feishu_chat_url(open_id)
+        return None
 
 
 class WorkSpaceMemberInviteSerializer(BaseSerializer):

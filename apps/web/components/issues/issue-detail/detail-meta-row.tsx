@@ -96,6 +96,7 @@ export const IssueDetailMetaRow = observer(function IssueDetailMetaRow(props: Pr
             multiple
             variant="select-ghost-lg"
             multipleLabel={(count) => t("issue.assignee_count", { count })}
+            showProfileLinks
             tooltip={{ heading: t("common.assignees") }}
           />
         </div>

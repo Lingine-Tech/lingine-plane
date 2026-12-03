@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Leden",
+        "feishu": {
+          "title": "Feishu-ID bewerken",
+          "description": "Toekomstige Plane-meldingen voor dit lid gaan naar het Feishu-account dat u invoert.",
+          "contact": "Telefoonnummer of e-mailadres in Feishu",
+          "submit": "Zoeken en koppelen",
+          "invalid_contact": "Voer een geldig telefoonnummer of e-mailadres in.",
+          "not_found": "Geen uniek Feishu-account gevonden. Controleer het contactgegeven en de toegang van de app.",
+          "already_bound": "Dit Feishu-account is al gekoppeld aan een ander lid."
+        },
         "add_member": "Lid toevoegen",
         "pending_invites": "Openstaande uitnodigingen",
         "invitations_sent_successfully": "Uitnodigingen succesvol verzonden",

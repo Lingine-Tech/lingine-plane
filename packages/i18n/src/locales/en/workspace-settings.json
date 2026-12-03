@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Members",
+        "feishu": {
+          "title": "Edit Feishu ID",
+          "description": "Future Plane notifications for this member will go to the Feishu account you enter.",
+          "contact": "Feishu phone number or email",
+          "submit": "Look up and bind",
+          "invalid_contact": "Enter a valid phone number or email address.",
+          "not_found": "No unique Feishu account matched. Check the contact and the app’s access.",
+          "already_bound": "This Feishu account is already bound to another member."
+        },
         "add_member": "Add member",
         "pending_invites": "Pending invites",
         "invitations_sent_successfully": "Invitations sent successfully",

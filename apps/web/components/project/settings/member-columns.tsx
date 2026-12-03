@@ -53,43 +53,41 @@ export function NameColumn(props: NameProps) {
   const { t } = useTranslation();
   // derived values
   const { avatar_url, display_name, email, first_name, id, last_name } = rowData.member;
+  const name = [first_name, last_name].filter(Boolean).join(" ") || display_name || email || t("profile.label");
 
   return (
-    <div className="group relative">
-      <div className="flex w-72 items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-2 overflow-hidden">
-          <Link href={`/${workspaceSlug}/profile/${id}`} className="flex shrink-0">
-            <Avatar size="sm" src={getFileURL(avatar_url ?? "")} alt={display_name || email} />
-          </Link>
-          <span className="truncate">
-            {first_name} {last_name}
-          </span>
-        </div>
-        {(isAdmin || id === currentUser?.id) && (
-          <Menu>
-            <div className="opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
-              <MenuTrigger
-                render={
-                  <IconButton
-                    variant="ghost"
-                    size="sm"
-                    aria-label={t("aria_labels.common.more_actions")}
-                    icon={<Icon icon={MoreHorizontalOutline} />}
-                  />
-                }
+    <div className="flex max-w-72 min-w-40 items-center gap-1">
+      <Link
+        href={`/${workspaceSlug}/profile/${id}`}
+        className="flex min-w-0 items-center gap-2 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-accent-strong"
+      >
+        <span aria-hidden className="shrink-0">
+          <Avatar size="sm" src={getFileURL(avatar_url ?? "")} alt={name} />
+        </span>
+        <span className="truncate">{name}</span>
+      </Link>
+      {(isAdmin || id === currentUser?.id) && (
+        <Menu>
+          <MenuTrigger
+            render={
+              <IconButton
+                variant="ghost"
+                size="sm"
+                aria-label={t("aria_labels.common.more_actions")}
+                icon={<Icon icon={MoreHorizontalOutline} />}
               />
-            </div>
-            <MenuContent side="bottom" align="end">
-              <MenuItem
-                variant="danger"
-                icon={<Icon icon={UserMinusOutline} />}
-                label={rowData.member?.id === currentUser?.id ? t("leave") : t("remove")}
-                onClick={() => setRemoveMemberModal(rowData)}
-              />
-            </MenuContent>
-          </Menu>
-        )}
-      </div>
+            }
+          />
+          <MenuContent side="bottom" align="end">
+            <MenuItem
+              variant="danger"
+              icon={<Icon icon={UserMinusOutline} />}
+              label={id === currentUser?.id ? t("leave") : t("remove")}
+              onClick={() => setRemoveMemberModal(rowData)}
+            />
+          </MenuContent>
+        </Menu>
+      )}
     </div>
   );
 }
@@ -113,18 +111,14 @@ export const AccountTypeColumn = observer(function AccountTypeColumn(props: Acco
   // derived values
   const roleLabel = ROLE[rowData.original_role ?? EUserPermissions.GUEST];
   const isCurrentUser = currentUser?.id === rowData.member.id;
-  const isRowDataWorkspaceAdmin = [EUserPermissions.ADMIN].includes(
-    Number(getWorkspaceMemberDetails(rowData.member.id)?.role) ?? EUserPermissions.GUEST
-  );
+  const isRowDataWorkspaceAdmin = Number(getWorkspaceMemberDetails(rowData.member.id)?.role) === EUserPermissions.ADMIN;
   const isCurrentUserWorkspaceAdmin = currentUser
-    ? [EUserPermissions.ADMIN].includes(
-        Number(getWorkspaceMemberDetails(currentUser.id)?.role) ?? EUserPermissions.GUEST
-      )
+    ? Number(getWorkspaceMemberDetails(currentUser.id)?.role) === EUserPermissions.ADMIN
     : false;
   const currentProjectRole = getProjectRoleByWorkspaceSlugAndProjectId(workspaceSlug, projectId);
 
   const isCurrentUserProjectAdmin = currentProjectRole
-    ? ![EUserPermissions.MEMBER, EUserPermissions.GUEST].includes(Number(currentProjectRole) ?? EUserPermissions.GUEST)
+    ? ![EUserPermissions.MEMBER, EUserPermissions.GUEST].includes(Number(currentProjectRole))
     : false;
 
   // logic

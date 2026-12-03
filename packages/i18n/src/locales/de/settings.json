@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Instanzverwaltung",
+    "setup": "Plane-Instanz einrichten",
+    "setup_description": "Nach der Einrichtung können Sie diese Plane-Instanz verwalten.",
+    "security_description": "Konfigurieren Sie die instanzweiten Einstellungen, um Ihre Instanz abzusichern.",
+    "name": "Instanzname",
+    "id": "Instanz-ID",
+    "telemetry": "Telemetrie",
+    "collect_usage": "Plane erlauben, anonyme Nutzungsdaten zu erfassen",
+    "usage_description": "Plane verwendet anonyme Nutzungsdaten, um das Produkt zu verbessern. Es werden keine Daten erhoben, die eine Person identifizieren können.",
+    "telemetry_policy": "Telemetrierichtlinie",
+    "ai": "Künstliche Intelligenz",
+    "images": "Bilder in Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {
@@ -73,7 +87,9 @@
     "work": "Arbeit",
     "details": {
       "joined_on": "Beigetreten am",
-      "time_zone": "Zeitzone"
+      "time_zone": "Zeitzone",
+      "feishu_id": "Feishu-ID",
+      "message_on_feishu": "Nachricht in Feishu senden"
     },
     "stats": {
       "workload": "Auslastung",

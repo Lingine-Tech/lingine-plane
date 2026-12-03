@@ -9,6 +9,7 @@ from datetime import date
 from dateutil.relativedelta import relativedelta
 
 # Django imports
+from django.conf import settings
 from django.db.models import (
     Case,
     Count,
@@ -41,6 +42,7 @@ from plane.app.serializers import (
 from plane.app.views.base import BaseAPIView
 from plane.db.models import (
     CycleIssue,
+    FeishuUserBinding,
     Issue,
     IssueActivity,
     FileAsset,
@@ -53,6 +55,7 @@ from plane.db.models import (
     WorkspaceMember,
     WorkspaceUserProperties,
 )
+from plane.utils.feishu import feishu_chat_url
 from plane.utils.grouper import (
     issue_group_values,
     issue_on_results,
@@ -308,8 +311,27 @@ class WorkspaceUserProfileEndpoint(BaseAPIView):
             workspace__slug=slug, member_id=user_id, is_active=True
         )
         user_data = target_workspace_member.member
-        # Guests do not get another member's email address, as in the workspace member list
-        hide_email = requesting_workspace_member.role <= ROLE.GUEST.value and user_data.id != request.user.id
+        # Guests do not get another member's contact details.
+        hide_contact = requesting_workspace_member.role <= ROLE.GUEST.value and user_data.id != request.user.id
+        feishu = {}
+        if (
+            not hide_contact
+            and user_data.is_active
+            and settings.FEISHU_APP_ID
+            and slug == settings.FEISHU_WORKSPACE_SLUG
+        ):
+            open_id = (
+                FeishuUserBinding.objects.filter(
+                    workspace_id=target_workspace_member.workspace_id, user_id=user_id, app_id=settings.FEISHU_APP_ID
+                )
+                .values_list("open_id", flat=True)
+                .first()
+            )
+            if open_id:
+                feishu = {
+                    "open_id": open_id,
+                    "chat_url": feishu_chat_url(open_id),
+                }
         projects = []
         if requesting_workspace_member.role >= 15:
             # Per project, the caller sees the counts of the issues they can view (the _visible_issues_q rule):
@@ -394,7 +416,8 @@ class WorkspaceUserProfileEndpoint(BaseAPIView):
             {
                 "project_data": projects,
                 "user_data": {
-                    **({} if hide_email else {"email": user_data.email}),
+                    **({} if hide_contact else {"email": user_data.email}),
+                    **({"feishu": feishu} if feishu else {}),
                     "first_name": user_data.first_name,
                     "last_name": user_data.last_name,
                     "avatar_url": user_data.avatar_url,
@@ -448,6 +471,7 @@ class WorkspaceUserProfileStatsEndpoint(BaseAPIView):
                 (Q(assignees__in=[user_id]) & Q(issue_assignee__deleted_at__isnull=True)),
                 _visible_issues_q(request.user),
                 workspace__slug=slug,
+                state__isnull=False,
             )
             .filter(**filters)
             .annotate(state_group=F("state__group"))

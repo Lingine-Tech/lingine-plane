@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Administracja instancją",
+    "setup": "Skonfiguruj instancję Plane",
+    "setup_description": "Po skonfigurowaniu można zarządzać tą instancją Plane.",
+    "security_description": "Skonfiguruj ustawienia całej instancji, aby ją zabezpieczyć.",
+    "name": "Nazwa instancji",
+    "id": "ID instancji",
+    "telemetry": "Telemetria",
+    "collect_usage": "Zezwól Plane na zbieranie anonimowych danych o użytkowaniu",
+    "usage_description": "Plane używa anonimowych danych o użytkowaniu, aby ulepszać produkt. Nie gromadzi informacji umożliwiających identyfikację osób.",
+    "telemetry_policy": "Zasady telemetrii",
+    "ai": "Sztuczna inteligencja",
+    "images": "Obrazy w Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {
@@ -73,7 +87,9 @@
     "work": "Praca",
     "details": {
       "joined_on": "Dołączył(a) dnia",
-      "time_zone": "Strefa czasowa"
+      "time_zone": "Strefa czasowa",
+      "feishu_id": "ID w Feishu",
+      "message_on_feishu": "Wyślij wiadomość w Feishu"
     },
     "stats": {
       "workload": "Obciążenie",

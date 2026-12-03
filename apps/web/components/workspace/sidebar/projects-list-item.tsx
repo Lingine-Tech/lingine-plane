@@ -11,6 +11,7 @@ import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/eleme
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
 import { attachInstruction, extractInstruction } from "@atlaskit/pragmatic-drag-and-drop-hitbox/tree-item";
 import { observer } from "mobx-react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -21,9 +22,9 @@ import {
   DragDropOutline,
   LinkOutline,
   LogOutOutline,
+  MembersOutline,
   MoreHorizontalOutline,
   SettingsOutline,
-  ShareAltOutline,
 } from "@makeplane/propel/icons";
 // plane imports
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
@@ -42,7 +43,6 @@ import { cn } from "@plane/utils";
 import { DEFAULT_TAB_KEY, getTabUrl } from "@/components/navigation/tab-navigation-utils";
 import { useTabPreferences } from "@/components/navigation/use-tab-preferences";
 import { LeaveProjectModal } from "@/components/project/leave-project-modal";
-import { PublishProjectModal } from "@/components/project/publish-project/modal";
 // hooks
 import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useCommandPalette } from "@/hooks/store/use-command-palette";
@@ -93,7 +93,6 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
 
   // states
   const [leaveProjectModalOpen, setLeaveProjectModal] = useState(false);
-  const [publishModalOpen, setPublishModal] = useState(false);
   const [isMenuActive, setIsMenuActive] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const isProjectListOpen = getIsProjectListOpen(projectId);
@@ -134,18 +133,16 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
     [projectId, toggleProjectListOpen]
   );
   // auth
-  const isAdmin = allowPermissions(
-    [EUserPermissions.ADMIN],
-    EUserPermissionsLevel.PROJECT,
-    workspaceSlug.toString(),
-    project?.id
-  );
   const isAuthorized = allowPermissions(
     [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
     EUserPermissionsLevel.PROJECT,
     workspaceSlug.toString(),
     project?.id
   );
+
+  const canViewProjectMembers =
+    isAuthorized ||
+    allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.WORKSPACE, workspaceSlug.toString());
 
   const handleLeaveProject = () => {
     setLeaveProjectModal(true);
@@ -300,7 +297,6 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
 
   return (
     <>
-      <PublishProjectModal isOpen={publishModalOpen} projectId={projectId} onClose={() => setPublishModal(false)} />
       <LeaveProjectModal project={project} isOpen={leaveProjectModalOpen} onClose={() => setLeaveProjectModal(false)} />
       <div key={`${project.id}_${URLProjectId}`}>
         <div
@@ -371,6 +367,20 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
                 <ListItemLabel>{project.name}</ListItemLabel>
               </ListItemLink>
               <div className="flex items-center gap-1">
+                {canViewProjectMembers && (
+                  <Link
+                    href={`/${workspaceSlug}/settings/projects/${projectId}/members`}
+                    title={t("common.members")}
+                    aria-label={`${project.name}: ${t("common.members")}`}
+                    className="grid size-7 shrink-0 place-items-center rounded-sm text-secondary hover:bg-layer-transparent-hover focus-visible:outline-2 focus-visible:outline-accent-strong"
+                    onClick={() => {
+                      if (window.innerWidth < 768) toggleSidebar(true);
+                      if (isExtendedProjectSidebarOpened) toggleExtendedProjectSidebar(false);
+                    }}
+                  >
+                    <MembersOutline aria-hidden className="size-4" />
+                  </Link>
+                )}
                 <div
                   className={cn(
                     "pointer-events-none flex-shrink-0 opacity-0 group-focus-within/project-item:pointer-events-auto group-focus-within/project-item:opacity-100 group-hover/project-item:pointer-events-auto group-hover/project-item:opacity-100",
@@ -393,14 +403,6 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
                     />
                     <MenuContent side="bottom" align="start">
                       {/* TODO: Removed is_favorite logic due to the optimization in projects API */}
-                      {/* publish project settings */}
-                      {isAdmin && (
-                        <MenuItem
-                          icon={<Icon icon={ShareAltOutline} />}
-                          label={t("publish_project")}
-                          onClick={() => setPublishModal(true)}
-                        />
-                      )}
                       <MenuItem icon={<Icon icon={LinkOutline} />} label={t("copy_link")} onClick={handleCopyText} />
                       {isAuthorized && (
                         <MenuItem

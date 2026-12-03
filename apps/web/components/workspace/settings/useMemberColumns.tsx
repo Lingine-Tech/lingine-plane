@@ -10,6 +10,7 @@ import { EUserPermissions, EUserPermissionsLevel, LOGIN_MEDIUM_LABELS } from "@p
 import { useTranslation } from "@plane/i18n";
 import { renderFormattedDate } from "@plane/utils";
 import { MemberHeaderColumn } from "@/components/project/member-header-column";
+import { useFeishuMemberColumns } from "@/components/workspace/settings/feishu-member-columns";
 import type { RowData } from "@/components/workspace/settings/member-columns";
 import { AccountTypeColumn, NameColumn } from "@/components/workspace/settings/member-columns";
 import { useMember } from "@/hooks/store/use-member";
@@ -19,6 +20,7 @@ import type { IMemberFilters } from "@/store/member/utils";
 export const useMemberColumns = () => {
   // states
   const [removeMemberModal, setRemoveMemberModal] = useState<RowData | null>(null);
+  const [feishuMember, setFeishuMember] = useState<RowData | null>(null);
 
   const { workspaceSlug } = useParams();
 
@@ -33,6 +35,7 @@ export const useMemberColumns = () => {
 
   // derived values
   const isAdmin = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.WORKSPACE);
+  const feishuColumns = useFeishuMemberColumns<RowData>(isAdmin, setFeishuMember);
 
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   const isSuspended = (rowData: RowData) => rowData.is_active === false;
@@ -64,7 +67,7 @@ export const useMemberColumns = () => {
         />
       ),
     },
-
+    ...feishuColumns,
     {
       key: "Display name",
       content: t("workspace_settings.settings.members.details.display_name"),
@@ -129,5 +132,5 @@ export const useMemberColumns = () => {
       ),
     },
   ];
-  return { columns, workspaceSlug, removeMemberModal, setRemoveMemberModal };
+  return { columns, workspaceSlug, removeMemberModal, setRemoveMemberModal, feishuMember, setFeishuMember };
 };

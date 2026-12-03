@@ -9,7 +9,7 @@ import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 // plane imports
-import { ISSUE_DISPLAY_FILTERS_BY_PAGE } from "@plane/constants";
+import { ISSUE_DISPLAY_FILTERS_BY_PAGE, WORKSPACE_MODULES } from "@plane/constants";
 import { EIssuesStoreType } from "@plane/types";
 // components
 import { ProfileIssuesKanBanLayout } from "@/components/issues/issue-layouts/kanban/roots/profile-issues-root";
@@ -19,6 +19,7 @@ import { WorkspaceLevelWorkItemFiltersHOC } from "@/components/work-item-filters
 import { WorkItemFiltersRow } from "@/components/work-item-filters/filters-row";
 // hooks
 import { useIssues } from "@/hooks/store/use-issues";
+import { useModule } from "@/hooks/store/use-module";
 import { IssuesStoreContext } from "@/hooks/use-issue-layout-store";
 
 type Props = {
@@ -33,8 +34,16 @@ export const ProfileIssuesPage = observer(function ProfileIssuesPage(props: Prop
     issues: { setViewId },
     issuesFilter: { issueFilters, fetchFilters, updateFilterExpression },
   } = useIssues(EIssuesStoreType.PROFILE);
+  const { fetchWorkspaceModules } = useModule();
   // derived values
   const activeLayout = issueFilters?.displayFilters?.layout || undefined;
+  const isGroupedByModule = issueFilters?.displayFilters?.group_by === "module";
+
+  useSWR(
+    workspaceSlug && isGroupedByModule ? [WORKSPACE_MODULES(workspaceSlug), "include-archived"] : null,
+    () => fetchWorkspaceModules(workspaceSlug, true),
+    { revalidateOnFocus: false }
+  );
 
   useEffect(() => {
     if (setViewId) setViewId(type);

@@ -37,6 +37,7 @@ from plane.app.views import (
     WorkspaceStickyViewSet,
     WorkspaceUserPreferenceViewSet,
 )
+from plane.app.views.workspace.feishu import WorkspaceMemberFeishuEndpoint
 
 
 urlpatterns = [
@@ -98,6 +99,11 @@ urlpatterns = [
         "workspaces/<str:slug>/members/<uuid:pk>/",
         WorkSpaceMemberViewSet.as_view({"patch": "partial_update", "delete": "destroy", "get": "retrieve"}),
         name="workspace-member",
+    ),
+    path(
+        "workspaces/<str:slug>/members/<uuid:user_id>/feishu/",
+        WorkspaceMemberFeishuEndpoint.as_view(),
+        name="workspace-member-feishu",
     ),
     path(
         "workspaces/<str:slug>/members/leave/",

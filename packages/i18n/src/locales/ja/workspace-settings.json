@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "メンバー",
+        "feishu": {
+          "title": "Feishu ID を編集",
+          "description": "このメンバーへの今後の Plane の通知は、入力した Feishu アカウントに送信されます。",
+          "contact": "Feishu の電話番号またはメールアドレス",
+          "submit": "検索して連携",
+          "invalid_contact": "有効な電話番号またはメールアドレスを入力してください。",
+          "not_found": "該当する Feishu アカウントを一意に特定できません。連絡先とアプリのアクセス権を確認してください。",
+          "already_bound": "この Feishu アカウントは、すでに別のメンバーと連携されています。"
+        },
         "add_member": "メンバーを追加",
         "pending_invites": "保留中の招待",
         "invitations_sent_successfully": "招待が正常に送信されました",

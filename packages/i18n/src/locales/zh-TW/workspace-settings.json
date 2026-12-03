@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "成員",
+        "feishu": {
+          "title": "編輯 Feishu ID",
+          "description": "此成員之後的 Plane 通知將傳送至您輸入的 Feishu 帳號。",
+          "contact": "Feishu 手機號碼或電子郵件",
+          "submit": "查詢並綁定",
+          "invalid_contact": "請輸入有效的手機號碼或電子郵件地址。",
+          "not_found": "找不到唯一相符的 Feishu 帳號。請確認聯絡資料和應用程式權限。",
+          "already_bound": "此 Feishu 帳號已綁定至其他成員。"
+        },
         "add_member": "新增成員",
         "pending_invites": "待處理的邀請",
         "invitations_sent_successfully": "邀請傳送成功",

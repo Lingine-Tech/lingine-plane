@@ -9,6 +9,7 @@ import { observer } from "mobx-react";
 import { setToast } from "@plane/blocks/toast";
 // components
 import { DataTable } from "@/components/common/data-table";
+import { FeishuBindingDialog } from "@/components/workspace/settings/feishu-binding-dialog";
 // hooks
 import { useMember } from "@/hooks/store/use-member";
 import { useUser, useUserPermissions } from "@/hooks/store/user";
@@ -38,7 +39,7 @@ export const ProjectMemberListItem = observer(function ProjectMemberListItem(pro
     project: { removeMemberFromProject },
   } = useMember();
   // helper hooks
-  const { columns, removeMemberModal, setRemoveMemberModal } = useProjectColumns({
+  const { columns, removeMemberModal, setRemoveMemberModal, feishuMember, setFeishuMember } = useProjectColumns({
     projectId,
     workspaceSlug,
   });
@@ -72,6 +73,15 @@ export const ProjectMemberListItem = observer(function ProjectMemberListItem(pro
   if (!memberDetails) return null;
   return (
     <>
+      {feishuMember && (
+        <FeishuBindingDialog
+          key={feishuMember.member.id}
+          workspaceSlug={workspaceSlug}
+          userId={feishuMember.member.id}
+          memberName={feishuMember.member.display_name || feishuMember.member.email || feishuMember.member.id}
+          onClose={() => setFeishuMember(null)}
+        />
+      )}
       {removeMemberModal && (
         <ConfirmProjectMemberRemove
           isOpen={removeMemberModal !== null}

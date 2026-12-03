@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Správa inštancie",
+    "setup": "Nastavte inštanciu Plane",
+    "setup_description": "Po nastavení môžete túto inštanciu Plane spravovať.",
+    "security_description": "Nastavte zabezpečenie pre celú inštanciu.",
+    "name": "Názov inštancie",
+    "id": "ID inštancie",
+    "telemetry": "Telemetria",
+    "collect_usage": "Povoľte aplikácii Plane zhromažďovať anonymné údaje o používaní",
+    "usage_description": "Plane využíva anonymné údaje o používaní na zlepšovanie produktu. Nezhromažďujú sa údaje umožňujúce identifikáciu osôb.",
+    "telemetry_policy": "Pravidlá telemetrie",
+    "ai": "Umelá inteligencia",
+    "images": "Obrázky v Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {
@@ -73,7 +87,9 @@
     "work": "Práca",
     "details": {
       "joined_on": "Pripojený dňa",
-      "time_zone": "Časové pásmo"
+      "time_zone": "Časové pásmo",
+      "feishu_id": "ID vo Feishu",
+      "message_on_feishu": "Napísať správu vo Feishu"
     },
     "stats": {
       "workload": "Vyťaženie",

@@ -25,6 +25,8 @@ from plane.db.models import (
     IssueActivity,
     IssueAssignee,
     IssueSubscriber,
+    Module,
+    ModuleIssue,
     Project,
     ProjectMember,
     State,
@@ -127,6 +129,17 @@ class TestWorkspaceUserProfileStatsScope:
         assert {str(row["cycle__id"]) for row in response.data["present_cycles"]} == {str(present_cycle.id)}
 
     @pytest.mark.django_db
+    def test_unset_state_is_not_a_profile_chart_group(self, session_client, workspace, project, create_user):
+        issue = _make_issue("Issue without a state", project, workspace, create_user)
+        Issue.objects.filter(pk=issue.id).update(state=None)
+        IssueAssignee.objects.create(issue=issue, assignee=create_user, project=project, workspace=workspace)
+
+        response = session_client.get(STATS_URL.format(slug=workspace.slug, user_id=create_user.id))
+        assert response.status_code == status.HTTP_200_OK
+        assert list(response.data["state_distribution"]) == []
+        assert response.data["assigned_issues"] == 1
+
+    @pytest.mark.django_db
     def test_cycle_from_another_project_is_hidden(self, workspace, project, create_user):
         """A cycle row whose cycle is in a different project than its issue is not reported."""
         member = _make_user("member")
@@ -215,6 +228,41 @@ class TestWorkspaceUserProfileIssuesGuestScope:
     @pytest.mark.django_db
     def test_project_admin_sees_all_issues(self, session_client, workspace, create_user, issues):
         assert self._ids(session_client, workspace, create_user) == {str(i.id) for i in issues}
+
+    @pytest.mark.django_db
+    def test_assigned_issues_group_by_module_across_projects(self, session_client, workspace, project, create_user):
+        second_project = Project.objects.create(
+            name="Second project", identifier="SEC", workspace=workspace, created_by=create_user
+        )
+        ProjectMember.objects.create(project=second_project, member=create_user, workspace=workspace, role=20)
+        first_module = Module.objects.create(name="Payments", project=project, workspace=workspace)
+        second_module = Module.objects.create(
+            name="Payments", project=second_project, workspace=workspace, archived_at=timezone.now()
+        )
+        first_issue = _make_issue("First payment task", project, workspace, create_user)
+        second_issue = _make_issue("Second payment task", second_project, workspace, create_user)
+        ungrouped_issue = _make_issue("Unassigned to a module", project, workspace, create_user)
+        for issue in (first_issue, second_issue, ungrouped_issue):
+            IssueAssignee.objects.create(issue=issue, assignee=create_user, project=issue.project, workspace=workspace)
+        ModuleIssue.objects.create(module=first_module, issue=first_issue, project=project, workspace=workspace)
+        ModuleIssue.objects.create(
+            module=second_module, issue=second_issue, project=second_project, workspace=workspace
+        )
+        _make_issue("Created but not assigned", project, workspace, create_user)
+
+        url = ISSUES_URL.format(slug=workspace.slug, user_id=create_user.id)
+        response = session_client.get(url, {"group_by": "issue_module__module_id", "assignees": str(create_user.id)})
+        assert response.status_code == status.HTTP_200_OK, response.data
+        groups = {
+            key: [str(row["id"]) for row in group["results"]]
+            for key, group in response.data["results"].items()
+            if group["results"]
+        }
+        assert groups == {
+            str(first_module.id): [str(first_issue.id)],
+            str(second_module.id): [str(second_issue.id)],
+            "None": [str(ungrouped_issue.id)],
+        }
 
 
 @pytest.mark.contract

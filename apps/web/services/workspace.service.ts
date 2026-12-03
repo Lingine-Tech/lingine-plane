@@ -30,6 +30,8 @@ import type {
 // services
 import { APIService } from "@/services/api.service";
 
+type WorkspaceMemberFeishuBinding = { enabled: boolean; open_id: string | null; chat_url?: string };
+
 export class WorkspaceService extends APIService {
   constructor() {
     super(API_BASE_URL);
@@ -136,6 +138,23 @@ export class WorkspaceService extends APIService {
   async fetchWorkspaceMembers(workspaceSlug: string): Promise<IWorkspaceMember[]> {
     return this.get(`/api/workspaces/${workspaceSlug}/members/`)
       .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  async getMemberFeishuBinding(workspaceSlug: string, userId: string): Promise<WorkspaceMemberFeishuBinding> {
+    const response = await this.get(`/api/workspaces/${workspaceSlug}/members/${userId}/feishu/`);
+    return response.data;
+  }
+
+  async bindMemberFeishu(
+    workspaceSlug: string,
+    userId: string,
+    contact: string
+  ): Promise<WorkspaceMemberFeishuBinding> {
+    return this.post(`/api/workspaces/${workspaceSlug}/members/${userId}/feishu/`, { contact })
+      .then((response) => response.data)
       .catch((error) => {
         throw error?.response?.data;
       });

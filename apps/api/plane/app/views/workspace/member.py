@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 # Django imports
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q, OuterRef, Subquery, IntegerField
 from django.utils import timezone
@@ -22,7 +23,7 @@ from plane.app.serializers import (
     WorkSpaceMemberSerializer,
 )
 from plane.app.views.base import BaseAPIView
-from plane.db.models import Project, ProjectMember, WorkspaceMember, DraftIssue
+from plane.db.models import DraftIssue, FeishuUserBinding, Project, ProjectMember, WorkspaceMember
 from plane.utils.cache import invalidate_cache
 
 from .. import BaseViewSet
@@ -68,8 +69,17 @@ class WorkSpaceMemberViewSet(BaseViewSet):
 
         # Get all active workspace members
         workspace_members = self.get_queryset()
-        if workspace_member.role > 5:
-            serializer = WorkspaceMemberAdminSerializer(workspace_members, fields=NON_GUEST_FIELDS, many=True)
+        if workspace_member.role > ROLE.GUEST.value:
+            fields = NON_GUEST_FIELDS
+            if settings.FEISHU_APP_ID and settings.FEISHU_WORKSPACE_SLUG == slug:
+                bindings = FeishuUserBinding.objects.filter(
+                    workspace_id=OuterRef("workspace_id"),
+                    user_id=OuterRef("member_id"),
+                    app_id=settings.FEISHU_APP_ID,
+                )
+                workspace_members = workspace_members.annotate(feishu_open_id=Subquery(bindings.values("open_id")[:1]))
+                fields = (*fields, "feishu_chat_url")
+            serializer = WorkspaceMemberAdminSerializer(workspace_members, fields=fields, many=True)
         else:
             serializer = WorkSpaceMemberSerializer(workspace_members, fields=("id", "member", "role"), many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)

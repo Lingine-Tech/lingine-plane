@@ -117,7 +117,6 @@ export const GROUPED_PROJECT_SETTINGS: Record<PROJECT_SETTINGS_CATEGORY, TProjec
     PROJECT_SETTINGS["features_cycles"],
     PROJECT_SETTINGS["features_modules"],
     PROJECT_SETTINGS["features_views"],
-    PROJECT_SETTINGS["features_pages"],
     PROJECT_SETTINGS["features_intake"],
   ],
   [PROJECT_SETTINGS_CATEGORY.WORK_STRUCTURE]: [

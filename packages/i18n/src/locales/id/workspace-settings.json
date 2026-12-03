@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Anggota",
+        "feishu": {
+          "title": "Edit ID Feishu",
+          "description": "Notifikasi Plane berikutnya untuk anggota ini akan dikirim ke akun Feishu yang Anda masukkan.",
+          "contact": "Nomor telepon atau email Feishu",
+          "submit": "Cari dan tautkan",
+          "invalid_contact": "Masukkan nomor telepon atau alamat email yang valid.",
+          "not_found": "Tidak ditemukan satu akun Feishu yang cocok. Periksa kontak dan akses aplikasi.",
+          "already_bound": "Akun Feishu ini sudah ditautkan ke anggota lain."
+        },
         "add_member": "Tambah anggota",
         "pending_invites": "Undangan yang tertunda",
         "invitations_sent_successfully": "Undangan berhasil dikirim",

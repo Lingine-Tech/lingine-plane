@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Üyeler",
+        "feishu": {
+          "title": "Feishu ID’sini düzenle",
+          "description": "Bu üyeye ait sonraki Plane bildirimleri, girdiğiniz Feishu hesabına gönderilir.",
+          "contact": "Feishu telefon numarası veya e-posta adresi",
+          "submit": "Bul ve bağla",
+          "invalid_contact": "Geçerli bir telefon numarası veya e-posta adresi girin.",
+          "not_found": "Eşleşen tek bir Feishu hesabı bulunamadı. İletişim bilgisini ve uygulamanın erişimini kontrol edin.",
+          "already_bound": "Bu Feishu hesabı zaten başka bir üyeye bağlı."
+        },
         "add_member": "Üye ekle",
         "pending_invites": "Bekleyen davetler",
         "invitations_sent_successfully": "Davetler başarıyla gönderildi",

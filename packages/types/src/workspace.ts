@@ -92,6 +92,7 @@ export interface IWorkspaceMember {
   display_name?: string;
   last_login_medium?: TLoginMediums;
   is_active?: boolean;
+  feishu_chat_url?: string | null;
 }
 
 export interface IWorkspaceMemberMe {

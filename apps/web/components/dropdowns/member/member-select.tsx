@@ -6,7 +6,13 @@
 
 import { useCallback, useMemo } from "react";
 import { observer } from "mobx-react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
+import { Avatar } from "@makeplane/propel/components/avatar";
+import { Icon } from "@makeplane/propel/components/icon";
+import { IconButton } from "@makeplane/propel/components/icon-button";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@makeplane/propel/components/menu";
+import { UserCircleOutline } from "@makeplane/propel/icons";
 // plane imports
 import { MemberSelect as MemberSelectBlock } from "@plane/blocks/property-select";
 import type { MemberOption, MemberSelectVariant } from "@plane/blocks/property-select";
@@ -33,6 +39,8 @@ type MemberSelectWebCommonProps = {
   variant: MemberSelectVariant;
   /** Override the variant's default text-label visibility (avatars stay regardless). */
   showLabel?: boolean;
+  /** Add a separate profile menu for selected members in work item display fields. */
+  showProfileLinks?: boolean;
   /** Trigger text when more than one member is selected (e.g. "3 assignees"). Multi-select only. */
   multipleLabel?: (count: number) => string;
   /** Pins a "clear" row to the top of the list. Single-select only. */
@@ -73,6 +81,7 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
     excludeIds,
     variant,
     showLabel,
+    showProfileLinks,
     multipleLabel,
     clearable,
     clearLabel,
@@ -91,7 +100,7 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
   const {
     getUserDetails,
     project: { getProjectMemberIds, fetchProjectMembers },
-    workspace: { workspaceMemberIds, isUserSuspended },
+    workspace: { workspaceMemberIds, getWorkspaceMemberDetails, isUserSuspended },
   } = useMember();
   const { data: currentUser } = useUser();
   // translation
@@ -160,13 +169,14 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
   const filterOption = useCallback((option: MemberOption) => !excludeSet?.has(option.id), [excludeSet]);
 
   if (props.multiple) {
-    return (
+    // Resolve in the observer render so MobX re-renders once the members load.
+    const selected = props.value.map(toOption);
+    const select = (
       <MemberSelectBlock
         multiple
         testId={testId}
         getValues={getValues}
-        // Resolved in the observer render so MobX re-renders once the members load.
-        value={props.value.map(toOption)}
+        value={selected}
         onChange={props.onChange}
         variant={variant}
         showLabel={showLabel}
@@ -179,6 +189,40 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
         filterOption={excludeSet ? filterOption : undefined}
         tabIndex={tabIndex}
       />
+    );
+    if (!showProfileLinks || !slug) return select;
+    const profiles = selected.filter(
+      (member) => !member.suspended && member.name && getWorkspaceMemberDetails(member.id)
+    );
+    if (!profiles.length) return select;
+
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        {select}
+        <Menu>
+          <MenuTrigger
+            render={
+              <IconButton
+                variant="ghost"
+                size="sm"
+                aria-label={t("profile.label")}
+                showTooltip
+                icon={<Icon icon={UserCircleOutline} />}
+              />
+            }
+          />
+          <MenuContent side="bottom" align="end">
+            {profiles.map((member) => (
+              <MenuItem
+                key={member.id}
+                label={member.display_name}
+                icon={<Avatar size="xs" src={member.avatar_url ?? ""} alt={member.name} />}
+                render={<Link href={`/${slug}/profile/${member.id}`}>{member.display_name}</Link>}
+              />
+            ))}
+          </MenuContent>
+        </Menu>
+      </div>
     );
   }
   return (

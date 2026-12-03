@@ -42,6 +42,15 @@
       },
       "members": {
         "title": "Membri",
+        "feishu": {
+          "title": "Modifica ID Feishu",
+          "description": "Le prossime notifiche di Plane per questo membro saranno inviate all’account Feishu indicato.",
+          "contact": "Telefono o email di Feishu",
+          "submit": "Cerca e collega",
+          "invalid_contact": "Inserisca un numero di telefono o un indirizzo email valido.",
+          "not_found": "Non è stato trovato un solo account Feishu corrispondente. Verifichi il contatto e l’accesso dell’app.",
+          "already_bound": "Questo account Feishu è già collegato a un altro membro."
+        },
         "add_member": "Aggiungi membro",
         "pending_invites": "Inviti in sospeso",
         "invitations_sent_successfully": "Inviti inviati con successo",

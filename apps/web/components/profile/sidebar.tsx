@@ -74,19 +74,12 @@ export const ProfileSidebar = observer(function ProfileSidebar(props: TProfileSi
   ];
 
   useEffect(() => {
-    const handleToggleProfileSidebar = () => {
-      if (window && window.innerWidth < 768) {
-        toggleProfileSidebar(true);
-      }
-      if (window && profileSidebarCollapsed && window.innerWidth >= 768) {
-        toggleProfileSidebar(false);
-      }
-    };
+    const handleToggleProfileSidebar = () => toggleProfileSidebar(window.innerWidth < 768);
 
     window.addEventListener("resize", handleToggleProfileSidebar);
     handleToggleProfileSidebar();
     return () => window.removeEventListener("resize", handleToggleProfileSidebar);
-  }, []);
+  }, [toggleProfileSidebar]);
 
   return (
     <div
@@ -144,6 +137,12 @@ export const ProfileSidebar = observer(function ProfileSidebar(props: TProfileSi
                     <div className="w-3/5 font-medium break-words">{detail.value}</div>
                   </div>
                 ))}
+                {userData?.feishu && (
+                  <div className="flex items-start gap-4 text-body-xs-regular">
+                    <span className="w-2/5 shrink-0 text-secondary">{t("profile.details.feishu_id")}</span>
+                    <span className="min-w-0 font-medium break-all">{userData.feishu.open_id}</span>
+                  </div>
+                )}
               </div>
               <div className="mt-9 divide-y divide-subtle">
                 {userProjectsData.project_data.map((project, index) => {

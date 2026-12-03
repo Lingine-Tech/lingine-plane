@@ -16,6 +16,7 @@ from django.utils import timezone
 
 # Module imports
 from plane.app.serializers import IssueActivitySerializer
+from plane.bgtasks.feishu_notification_task import enqueue_feishu_issue_notifications
 from plane.bgtasks.notification_task import notifications
 from plane.db.models import (
     CommentReaction,
@@ -1642,6 +1643,14 @@ def issue_activity(
                 ),
                 requested_data=requested_data,
                 current_instance=current_instance,
+            )
+        elif type in ("issue.activity.created", "issue.activity.updated"):
+            # Some paths (e.g. batch date edits) record activities without inbox notifications.
+            enqueue_feishu_issue_notifications(
+                project=project,
+                issue_id=issue_id,
+                event_type=type,
+                activity_ids=[str(activity.id) for activity in issue_activities_created],
             )
 
         return
