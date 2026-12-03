@@ -3,13 +3,11 @@
 		max_size {$FILE_SIZE_LIMIT}
 	}
 
-  redir /spaces /spaces/ permanent
-	reverse_proxy /spaces/* space:3000
+	@disabled path /spaces /spaces/* /live /live/* /api/public /api/public/*
+	respond @disabled 404
 
   redir /god-mode /god-mode/ permanent
 	reverse_proxy /god-mode/* admin:3000
-	
-	reverse_proxy /live/* live:3000
 
 	reverse_proxy /api/* api:8000
 

@@ -16,8 +16,8 @@ print_header(){
     echo "    FILE_SIZE_LIMIT (default: 5242880)"
     echo "    APP_PROTOCOL (http or https)"
     echo ""
-    echo "Required secrets (no default, set a unique value for each):"
-    echo "    SECRET_KEY, LIVE_SERVER_SECRET_KEY"
+    echo "Required secret (no default):"
+    echo "    SECRET_KEY"
     echo ""
     echo ""
 }
@@ -83,37 +83,18 @@ resolved_value(){
     fi
 }
 
-check_secrets(){
-    echo "Checking required secrets..."
-    local insecure_defaults=("60gp0byfz2dvffa45cxl20p1scy9xbpf6d8c5y0geejgkyp1b5"
-                             "htbqvBJAgpm9bzvf3r4urJer0ENReatceh"
-                             "change-this-key-on-deployment")
-    local invalid_keys=()
-    local key value default
-    for key in "SECRET_KEY" "LIVE_SERVER_SECRET_KEY"; do
-        value=$(resolved_value "$key")
-        if [ -z "$value" ]; then
-            echo "  ❌  '$key' is not set or is empty"
-            invalid_keys+=("$key")
-            continue
-        fi
-        for default in "${insecure_defaults[@]}"; do
-            if [ "$value" = "$default" ]; then
-                echo "  ❌  '$key' is set to a default/placeholder value"
-                invalid_keys+=("$key")
-                break
-            fi
-        done
-    done
-
-    if [ ${#invalid_keys[@]} -gt 0 ]; then
-        echo ""
-        echo "SECRET_KEY and LIVE_SERVER_SECRET_KEY must be set to unique, private values."
-        echo "Set them in plane.env (variables.env) or pass them as environment variables,"
-        echo "then start the container again."
-        exit 1
-    fi
-    echo "✅ Required secrets are set"
+check_secret(){
+    echo "Checking SECRET_KEY..."
+    case "$(resolved_value SECRET_KEY)" in
+        ""|"60gp0byfz2dvffa45cxl20p1scy9xbpf6d8c5y0geejgkyp1b5"|\
+        "htbqvBJAgpm9bzvf3r4urJer0ENReatceh"|"change-this-key-on-deployment")
+            echo "  ❌  SECRET_KEY must be set to a private, non-placeholder value."
+            echo "Set it in plane.env (variables.env) or pass it as an environment variable,"
+            echo "then start the container again."
+            exit 1
+            ;;
+    esac
+    echo "✅ SECRET_KEY is set"
     echo ""
 }
 
@@ -125,7 +106,7 @@ check_pre_requisites(){
         echo "plane.env file not found"
         exit 1
     fi
-    check_secrets
+    check_secret
     # add a new line to the end of the file
     echo "" >> plane.env
     echo "" >> plane.env
@@ -199,7 +180,6 @@ update_env_file(){
     # Optional environment variables
     update_env_value "SECRET_KEY" "$SECRET_KEY"
     update_env_value "FILE_SIZE_LIMIT" "${FILE_SIZE_LIMIT:-5242880}"
-    update_env_value "LIVE_SERVER_SECRET_KEY" "$LIVE_SERVER_SECRET_KEY"
 
     update_env_value "API_KEY_RATE_LIMIT" "${API_KEY_RATE_LIMIT:-60/minute}"
 

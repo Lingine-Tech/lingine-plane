@@ -4,13 +4,9 @@ FROM --platform=$BUILDPLATFORM tonistiigi/binfmt AS binfmt
 # **************************************************
 #  STAGE 0: Image Loading
 # **************************************************
-FROM node:22-alpine AS node
-
 FROM makeplane/plane-frontend:${PLANE_VERSION} AS web-img
 FROM makeplane/plane-backend:${PLANE_VERSION} AS backend-img
-FROM makeplane/plane-space:${PLANE_VERSION} AS space-img
 FROM makeplane/plane-admin:${PLANE_VERSION} AS admin-img
-FROM makeplane/plane-live:${PLANE_VERSION} AS live-img
 FROM makeplane/plane-proxy:${PLANE_VERSION} AS proxy-img
 
 # **************************************************
@@ -30,11 +26,6 @@ ENV GRPC_DEFAULT_SSL_ROOTS_FILE_PATH=/etc/ssl/certs/ca-certificates.crt
 ARG APK_SECURITY_PATCH=2026-11-23
 RUN echo "apk-security-patch ${APK_SECURITY_PATCH}" && apk update && apk upgrade --no-cache --available
 
-# The node binary only links libstdc++ and libgcc_s from /usr/lib, so install
-# them from apk instead of copying node:22-alpine's whole /usr/lib. That copy
-# overwrote the libraries upgraded above (libcrypto, libssl, libz, libapk) with
-# node's copies from a different Alpine release, shipping unpatched versions
-# and breaking /sbin/apk.
 RUN apk add --no-cache \
     "libstdc++" \
     "libgcc" \
@@ -48,24 +39,8 @@ RUN apk add --no-cache \
     "ncdu" \
     "vim"
 
-COPY --from=node /usr/local/lib /usr/local/lib
-COPY --from=node /usr/local/include /usr/local/include
-COPY --from=node /usr/local/bin /usr/local/bin
-
-# The copy above re-introduces node:22-alpine's npm, whose bundled dependencies
-# carry known vulnerabilities (pacote, ip-address, brace-expansion, tar,
-# sigstore) -- the per-service images strip npm, so without this the AIO is the
-# only place they come back. npm is not needed at runtime: the space program in
-# supervisor.conf execs its react-router-serve bin shim directly rather than
-# going through npx.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
-
 COPY --from=web-img /usr/share/caddy/html /app/web
-COPY --from=space-img /app /app/space
 COPY --from=admin-img /usr/share/caddy/html/god-mode /app/admin
-COPY --from=live-img /app /app/live
-
-RUN rm -rf /app/space/apps/space/.next/cache
 
 COPY --from=proxy-img /usr/bin/caddy /usr/bin/caddy
 COPY dist/Caddyfile /app/proxy/Caddyfile

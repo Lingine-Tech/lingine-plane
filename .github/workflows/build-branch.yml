@@ -517,8 +517,6 @@ jobs:
       - prepare_aio_assets
       - branch_merge_admin
       - branch_merge_web
-      - branch_merge_space
-      - branch_merge_live
       - branch_merge_api
       - branch_merge_proxy
     steps:

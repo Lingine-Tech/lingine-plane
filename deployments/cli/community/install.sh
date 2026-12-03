@@ -225,11 +225,9 @@ function buildYourOwnImage(){
     REPO=https://github.com/$GH_REPO.git
     git clone "$REPO" "$PLANE_TEMP_CODE_DIR"  --branch "$BRANCH" --single-branch --depth 1
 
-    cp "$PLANE_TEMP_CODE_DIR/deployments/cli/community/build.yml" "$PLANE_TEMP_CODE_DIR/build.yml"
-
     cd "$PLANE_TEMP_CODE_DIR" || exit
 
-    bash -c "$COMPOSE_CMD -f build.yml build --no-cache"  >&2
+    bash -c "$COMPOSE_CMD -f deployments/cli/community/build.yml build --no-cache"  >&2
     if [ $? -ne 0 ]; then
         echo "Build failed. Exiting..."
         exit 1
@@ -513,7 +511,7 @@ function viewLogs(){
         echo
         echo "Select a Service you want to view the logs for:"
         echo "   1) Web"
-        echo "   2) Space"
+        echo "   2) Admin"
         echo "   3) API"
         echo "   4) Worker"
         echo "   5) Beat-Worker"
@@ -538,7 +536,7 @@ function viewLogs(){
         else
             case $DOCKER_SERVICE_NAME in
                 1) viewSpecificLogs "web";;
-                2) viewSpecificLogs "space";;
+                2) viewSpecificLogs "admin";;
                 3) viewSpecificLogs "api";;
                 4) viewSpecificLogs "worker";;
                 5) viewSpecificLogs "beat-worker";;
@@ -557,7 +555,7 @@ function viewLogs(){
         ARG_SERVICE_NAME=$(echo "$ARG_SERVICE_NAME" | tr '[:upper:]' '[:lower:]')
         case $ARG_SERVICE_NAME in
             web) viewSpecificLogs "web";;
-            space) viewSpecificLogs "space";;
+            admin) viewSpecificLogs "admin";;
             api) viewSpecificLogs "api";;
             worker) viewSpecificLogs "worker";;
             beat-worker) viewSpecificLogs "beat-worker";;
