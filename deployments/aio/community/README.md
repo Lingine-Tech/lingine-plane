@@ -1,6 +1,6 @@
 # Plane Community All-In-One (AIO) Docker Image
 
-The Plane Community All-In-One Docker image packages all Plane services into a single container for easy deployment and testing. This image includes web interface, API server, background workers, live server, and more.
+The Plane Community All-In-One Docker image packages the web interface, admin, API server, and background workers into a single container. Public Spaces and Live collaboration are not included.
 
 ## What's Included
 
@@ -9,9 +9,7 @@ The AIO image contains the following services:
 - **Proxy** (Port 80, 443): Caddy reverse proxy, the only exposed entry point
 - **Web App**: Main Plane web interface, static files served by the proxy at `/`
 - **Admin**: Instance admin (God mode), static files served by the proxy at `/god-mode`
-- **Space** (internal port 3002): Public project spaces at `/spaces`
 - **API Server** (internal port 3004): Backend API at `/api` and `/auth`
-- **Live Server** (internal port 3005): Real-time collaboration at `/live`
 - **Worker & Beat**: Background task processing
 - **Migrator**: Runs database migrations at startup
 
@@ -37,7 +35,6 @@ You must provide these environment variables:
 - `REDIS_URL`: Redis connection string
 - `AMQP_URL`: RabbitMQ connection string
 - `SECRET_KEY`: Django secret key (see [Security & Secrets](#security--secrets))
-- `LIVE_SERVER_SECRET_KEY`: Live server secret (see [Security & Secrets](#security--secrets))
 
 #### Storage Configuration
 
@@ -63,7 +60,6 @@ docker run --name plane-aio --rm -it \
     -e AWS_SECRET_ACCESS_KEY=your-secret-key \
     -e AWS_S3_BUCKET_NAME=your-bucket \
     -e SECRET_KEY=your-unique-secret-key \
-    -e LIVE_SERVER_SECRET_KEY=your-unique-live-server-secret \
     makeplane/plane-aio-community:latest
 ```
 
@@ -84,7 +80,6 @@ docker run --name myaio --rm -it \
     -e AWS_S3_ENDPOINT_URL=http://${MYIP}:19000 \
     -e FILE_SIZE_LIMIT=10485760 \
     -e SECRET_KEY=$(openssl rand -hex 32) \
-    -e LIVE_SERVER_SECRET_KEY=$(openssl rand -hex 32) \
     makeplane/plane-aio-community:latest
 ```
 
@@ -100,9 +95,8 @@ docker run --name myaio --rm -it \
 #### Security & Secrets
 
 - `SECRET_KEY` (required): Django secret key. It also encrypts saved instance settings, so keep the same value across restarts and container recreation. No default is provided and none is generated.
-- `LIVE_SERVER_SECRET_KEY` (required): Live server secret. No default is provided and none is generated.
 
-Set both to unique, private values, either in `plane.env` (`variables.env`) or as environment variables. The container exits at startup if either is empty or still set to a default/placeholder value.
+Set `SECRET_KEY` to a private value, either in `plane.env` (`variables.env`) or as an environment variable. The container exits at startup if it is empty or still set to a default/placeholder value.
 
 In v1.4.0 to v1.4.2 a container started without `SECRET_KEY` received a generated key that changed on every recreation. When upgrading such a container, read the current key from the running container's `/app/plane.env` and pass it as `SECRET_KEY`.
 
@@ -132,7 +126,7 @@ The following ports are exposed:
 -v /path/to/logs:/app/logs
 ```
 
-The image also declares `/app/data` as a volume, but no service writes to it today. Store `SECRET_KEY` and `LIVE_SERVER_SECRET_KEY` outside the container, and pass the same values every time you recreate it.
+The image also declares `/app/data` as a volume, but no service writes to it today. Store `SECRET_KEY` outside the container and pass the same value every time you recreate it.
 
 ## Building the Image
 

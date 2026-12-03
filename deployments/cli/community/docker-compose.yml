@@ -47,10 +47,6 @@ x-mq-env: &mq-env # RabbitMQ Settings
   RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-plane}
   RABBITMQ_VHOST: ${RABBITMQ_VHOST:-plane}
 
-x-live-env: &live-env
-  API_BASE_URL: ${API_BASE_URL:-http://api:8000}
-  LIVE_SERVER_SECRET_KEY: ${LIVE_SERVER_SECRET_KEY}
-
 x-app-env: &app-env
   WEB_URL: ${WEB_URL:-http://localhost}
   DEBUG: ${DEBUG:-0}
@@ -64,7 +60,6 @@ x-app-env: &app-env
   AUTHENTICATION_RATE_LIMIT: ${AUTHENTICATION_RATE_LIMIT:-10/minute}
   NUM_PROXIES: ${NUM_PROXIES:-}
   MINIO_ENDPOINT_SSL: ${MINIO_ENDPOINT_SSL:-0}
-  LIVE_SERVER_SECRET_KEY: ${LIVE_SERVER_SECRET_KEY}
   WEBHOOK_ALLOWED_IPS: ${WEBHOOK_ALLOWED_IPS:-}
   WEBHOOK_ALLOWED_HOSTS: ${WEBHOOK_ALLOWED_HOSTS:-}
 
@@ -79,34 +74,10 @@ services:
       - api
       - worker
 
-  space:
-    image: makeplane/plane-space:${APP_RELEASE:-stable}
-    deploy:
-      replicas: ${SPACE_REPLICAS:-1}
-      restart_policy:
-        condition: any
-    depends_on:
-      - api
-      - worker
-      - web
-
   admin:
     image: makeplane/plane-admin:${APP_RELEASE:-stable}
     deploy:
       replicas: ${ADMIN_REPLICAS:-1}
-      restart_policy:
-        condition: any
-    depends_on:
-      - api
-      - web
-
-  live:
-    stop_grace_period: 30s
-    image: makeplane/plane-live:${APP_RELEASE:-stable}
-    environment:
-      <<: [*live-env, *redis-env]
-    deploy:
-      replicas: ${LIVE_REPLICAS:-1}
       restart_policy:
         condition: any
     depends_on:
@@ -248,9 +219,7 @@ services:
     depends_on:
       - web
       - api
-      - space
       - admin
-      - live
 
 volumes:
   pgdata:

@@ -155,7 +155,7 @@ Below are the most import keys you must refer to. _<span style="color: #fcba03">
 
 > `CORS_ALLOWED_ORIGINS` - This is default set to `http://${APP_DOMAIN}`. Change this to the FQDN you plan to use along with LISTEN_HTTP_PORT (eg. `https://plane.example.com:8080` or `http://[IP-ADDRESS]:8080`)
 
-> `SECRET_KEY` and `LIVE_SERVER_SECRET_KEY` - Both ship as `change-this-key-on-deployment`. Set each to its own random value (eg. `openssl rand -hex 32`) before the first start.
+> `SECRET_KEY` - Ships as `change-this-key-on-deployment`. Set it to a random value (eg. `openssl rand -hex 32`) before the first start.
 
 > HTTPS - The bundled Caddy proxy can issue certificates. Set `SITE_ADDRESS` to your domain (default `:80`, plain HTTP), `CERT_EMAIL` for the ACME account, optionally `CERT_ACME_DNS` for a DNS challenge, and keep `LISTEN_HTTPS_PORT` (default `443`) free.
 
@@ -400,7 +400,7 @@ This will further open sub-menu with list of services
 ```bash
 Select a Service you want to view the logs for:
    1) Web
-   2) Space
+   2) Admin
    3) API
    4) Worker
    5) Beat-Worker
@@ -415,7 +415,7 @@ Select a Service you want to view the logs for:
 Service: 3
 ```
 
-The Docker Swarm sub-menu lists services 1-9 (no Minio or RabbitMQ). The `admin` and `live` services have no menu entry; view them with `docker compose -f plane-app/docker-compose.yaml logs -f admin` (or `live`).
+The Docker Swarm sub-menu lists services 1-9 (no Minio or RabbitMQ). The `admin` service has no Swarm menu entry; use `docker service logs <stack>_admin`.
 Select any of the service to view the logs e.g. `3`. Expect something similar to this
 
 ```bash
