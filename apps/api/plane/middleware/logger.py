@@ -144,6 +144,9 @@ class APITokenLogMiddleware:
             return
 
         try:
+            # User imports contain initial passwords. Keep the audit metadata,
+            # but do not persist either body, including on validation failures.
+            redact_bodies = getattr(request.resolver_match, "url_name", None) == "users-import"
             log_data = {
                 # Tokenize the (high-entropy) API key into a stable, non-reversible
                 # identifier so logs can be correlated to a token without ever
@@ -156,8 +159,8 @@ class APITokenLogMiddleware:
                 "method": request.method,
                 "query_params": request.META.get("QUERY_STRING", ""),
                 "headers": self._redacted_headers(request),
-                "body": self._safe_decode_body(request_body) if request_body else None,
-                "response_body": self._safe_decode_body(response.content) if response.content else None,
+                "body": "[REDACTED]" if redact_bodies else self._safe_decode_body(request_body),
+                "response_body": "[REDACTED]" if redact_bodies else self._safe_decode_body(response.content),
                 "response_code": response.status_code,
                 "ip_address": get_client_ip(request=request),
                 "user_agent": request.META.get("HTTP_USER_AGENT", None),
