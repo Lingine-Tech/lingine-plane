@@ -19,6 +19,7 @@ import { setToast } from "@plane/blocks/toast";
 
 import { checkEmailValidity } from "@plane/utils";
 // hooks
+import { useUser } from "@/hooks/store/user";
 import useTimer from "@/hooks/use-timer";
 // services
 import { AuthService } from "@/services/auth.service";
@@ -30,17 +31,15 @@ type TForgotPasswordFormValues = {
   email: string;
 };
 
-const defaultValues: TForgotPasswordFormValues = {
-  email: "",
-};
-
 // services
 const authService = new AuthService();
 
 export const ForgotPasswordForm = observer(function ForgotPasswordForm() {
   // search params
   const searchParams = useSearchParams();
-  const email = searchParams.get("email");
+  const { data: currentUser } = useUser();
+  const accountEmail = currentUser?.email;
+  const email = accountEmail ?? searchParams.get("email") ?? "";
   // plane hooks
   const { t } = useTranslation();
   // timer
@@ -51,33 +50,24 @@ export const ForgotPasswordForm = observer(function ForgotPasswordForm() {
     control,
     formState: { errors, isSubmitting, isValid },
     handleSubmit,
-  } = useForm<TForgotPasswordFormValues>({
-    defaultValues: {
-      ...defaultValues,
-      email: email?.toString() ?? "",
-    },
-  });
+  } = useForm<TForgotPasswordFormValues>({ values: { email } });
 
   const handleForgotPassword = async (formData: TForgotPasswordFormValues) => {
-    await authService
-      .sendResetPasswordLink({
-        email: formData.email,
-      })
-      .then(() => {
-        setToast({
-          type: "success",
-          title: t("auth.forgot_password.toast.success.title"),
-          message: t("auth.forgot_password.toast.success.message"),
-        });
-        setResendCodeTimer(30);
-      })
-      .catch((err) => {
-        setToast({
-          type: "error",
-          title: t("auth.forgot_password.toast.error.title"),
-          message: err?.error ?? t("auth.forgot_password.toast.error.message"),
-        });
+    try {
+      await authService.sendResetPasswordLink({ email: accountEmail ?? formData.email });
+      setToast({
+        type: "success",
+        title: t("auth.forgot_password.toast.success.title"),
+        message: t("auth.forgot_password.toast.success.message"),
       });
+      setResendCodeTimer(30);
+    } catch {
+      setToast({
+        type: "error",
+        title: t("auth.forgot_password.toast.error.title"),
+        message: t("auth.forgot_password.toast.error.message"),
+      });
+    }
   };
 
   return (
@@ -106,6 +96,7 @@ export const ForgotPasswordForm = observer(function ForgotPasswordForm() {
                 ref={ref}
                 placeholder={t("auth.common.email.placeholder")}
                 autoComplete="off"
+                readOnly={Boolean(accountEmail)}
                 disabled={resendTimerCode > 0}
               />
             )}

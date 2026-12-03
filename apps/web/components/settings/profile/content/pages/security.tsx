@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { observer } from "mobx-react";
+import Link from "next/link";
 import { Controller, useForm } from "react-hook-form";
 import { HideOutline, ShowOutline } from "@makeplane/propel/icons";
 // plane imports
@@ -141,9 +142,17 @@ export const SecurityProfileSettings = observer(function SecurityProfileSettings
         <div className="flex flex-col gap-y-7">
           {oldPasswordRequired && (
             <div className="flex flex-col gap-y-2">
-              <FieldLabel size="lg" inset={false} htmlFor="old_password">
-                {t("auth.common.password.current_password.label")}
-              </FieldLabel>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FieldLabel size="lg" inset={false} htmlFor="old_password">
+                  {t("auth.common.password.current_password.label")}
+                </FieldLabel>
+                <Link
+                  href="/accounts/forgot-password/"
+                  className="text-body-xs-medium text-accent-primary hover:underline"
+                >
+                  {t("auth.common.forgot_password")}
+                </Link>
+              </div>
               <Controller
                 control={control}
                 name="old_password"
