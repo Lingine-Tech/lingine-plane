@@ -11,6 +11,7 @@ import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/eleme
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
 import { attachInstruction, extractInstruction } from "@atlaskit/pragmatic-drag-and-drop-hitbox/tree-item";
 import { observer } from "mobx-react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -21,6 +22,7 @@ import {
   DragDropOutline,
   LinkOutline,
   LogOutOutline,
+  MembersOutline,
   MoreHorizontalOutline,
   SettingsOutline,
 } from "@makeplane/propel/icons";
@@ -137,6 +139,10 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
     workspaceSlug.toString(),
     project?.id
   );
+
+  const canViewProjectMembers =
+    isAuthorized ||
+    allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.WORKSPACE, workspaceSlug.toString());
 
   const handleLeaveProject = () => {
     setLeaveProjectModal(true);
@@ -361,6 +367,20 @@ export const SidebarProjectsListItem = observer(function SidebarProjectsListItem
                 <ListItemLabel>{project.name}</ListItemLabel>
               </ListItemLink>
               <div className="flex items-center gap-1">
+                {canViewProjectMembers && (
+                  <Link
+                    href={`/${workspaceSlug}/settings/projects/${projectId}/members`}
+                    title={t("common.members")}
+                    aria-label={`${project.name}: ${t("common.members")}`}
+                    className="grid size-7 shrink-0 place-items-center rounded-sm text-secondary hover:bg-layer-transparent-hover focus-visible:outline-2 focus-visible:outline-accent-strong"
+                    onClick={() => {
+                      if (window.innerWidth < 768) toggleSidebar(true);
+                      if (isExtendedProjectSidebarOpened) toggleExtendedProjectSidebar(false);
+                    }}
+                  >
+                    <MembersOutline aria-hidden className="size-4" />
+                  </Link>
+                )}
                 <div
                   className={cn(
                     "pointer-events-none flex-shrink-0 opacity-0 group-focus-within/project-item:pointer-events-auto group-focus-within/project-item:opacity-100 group-hover/project-item:pointer-events-auto group-hover/project-item:opacity-100",
