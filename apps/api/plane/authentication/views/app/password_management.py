@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import transaction
 from django.http import HttpResponseRedirect
 from django.utils.encoding import DjangoUnicodeDecodeError, smart_bytes, smart_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
@@ -27,6 +28,7 @@ from plane.license.models import Instance
 from plane.db.models import User
 from plane.license.utils.instance_value import get_configuration_value
 from plane.authentication.utils.host import base_host
+from plane.authentication.utils.initial_password import InitialPasswordTokenGenerator
 from plane.authentication.utils.password import is_password_strong
 from plane.authentication.adapter.error import (
     AuthenticationException,
@@ -98,12 +100,13 @@ class ForgotPasswordEndpoint(APIView):
 
 class ResetPasswordEndpoint(View):
     @throttle_auth_redirect(is_app=True)
+    @transaction.atomic
     def post(self, request, uidb64, token):
         try:
             # Decode the id from the uidb64
             try:
                 id = smart_str(urlsafe_base64_decode(uidb64))
-                user = User.objects.get(id=id)
+                user = User.objects.select_for_update().get(id=id)
             except (ValueError, ValidationError, User.DoesNotExist):
                 exc = AuthenticationException(
                     error_code=AUTHENTICATION_ERROR_CODES["INVALID_PASSWORD_TOKEN"],
@@ -116,8 +119,8 @@ class ResetPasswordEndpoint(View):
                 )
                 return HttpResponseRedirect(url)
 
-            # check if the token is valid for the user
-            if not PasswordResetTokenGenerator().check_token(user, token):
+            initial_password = InitialPasswordTokenGenerator().check_token(user, token)
+            if not initial_password and not PasswordResetTokenGenerator().check_token(user, token):
                 exc = AuthenticationException(
                     error_code=AUTHENTICATION_ERROR_CODES["INVALID_PASSWORD_TOKEN"],
                     error_message="INVALID_PASSWORD_TOKEN",
@@ -142,23 +145,27 @@ class ResetPasswordEndpoint(View):
                 )
                 return HttpResponseRedirect(url)
 
-            # Check the password complexity
-            if not is_password_strong(password):
+            # Reusing the administrator-issued password does not complete the forced change.
+            if not is_password_strong(password) or (user.is_password_reset_required and user.check_password(password)):
                 exc = AuthenticationException(
                     error_code=AUTHENTICATION_ERROR_CODES["PASSWORD_TOO_WEAK"],
                     error_message="PASSWORD_TOO_WEAK",
                 )
+                params = exc.get_error_dict()
+                if initial_password:
+                    params.update({"uidb64": uidb64, "token": token, "email": user.email})
                 url = urljoin(
                     base_host(request=request, is_app=True),
-                    "accounts/reset-password?" + urlencode(exc.get_error_dict()),
+                    "accounts/reset-password?" + urlencode(params),
                 )
                 return HttpResponseRedirect(url)
 
-            # set_password also hashes the password that the user will get
             user.set_password(password)
             user.is_password_autoset = False
-            # The reset link is only sent to the account's mailbox
-            user.is_email_verified = True
+            user.is_password_reset_required = False
+            # Only the ordinary reset link proves access to the account's mailbox.
+            if not initial_password:
+                user.is_email_verified = True
             user.save()
 
             url = urljoin(

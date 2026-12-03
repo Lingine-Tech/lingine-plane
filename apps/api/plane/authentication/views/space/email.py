@@ -15,6 +15,7 @@ from plane.authentication.utils.login import user_login
 from plane.authentication.rate_limit import throttle_auth_redirect
 from plane.license.models import Instance
 from plane.authentication.utils.host import base_host
+from plane.authentication.utils.initial_password import initial_password_redirect
 from plane.db.models import User
 from plane.authentication.adapter.error import (
     AUTHENTICATION_ERROR_CODES,
@@ -92,6 +93,9 @@ class SignInAuthSpaceEndpoint(View):
         try:
             provider = EmailProvider(request=request, key=email, code=password, is_signup=False)
             user = provider.authenticate()
+            redirect = initial_password_redirect(request, user)
+            if redirect is not None:
+                return redirect
             # Login the user and record his device info
             user_login(request=request, user=user, is_space=True)
             # redirect to referer path

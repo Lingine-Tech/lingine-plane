@@ -34,3 +34,15 @@ def test_rejects_invalid_batch(users):
 
     assert not serializer.is_valid()
     assert "users" in serializer.errors
+
+
+@pytest.mark.parametrize(
+    ("send_credentials", "password", "valid"),
+    [(False, None, False), (True, None, True), (True, PASSWORD, False)],
+)
+def test_generated_credential_mode_is_explicit(send_credentials, password, valid):
+    entry = {"email": "new@example.invalid"}
+    if password:
+        entry["password"] = password
+    serializer = UserImportSerializer(data={"send_credentials": send_credentials, "users": [entry]})
+    assert serializer.is_valid() is valid

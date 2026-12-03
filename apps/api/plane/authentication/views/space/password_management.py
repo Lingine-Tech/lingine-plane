@@ -137,7 +137,7 @@ class ResetPasswordSpaceEndpoint(View):
                 return HttpResponseRedirect(url)
 
             # Check the password complexity
-            if not is_password_strong(password):
+            if not is_password_strong(password) or (user.is_password_reset_required and user.check_password(password)):
                 exc = AuthenticationException(
                     error_code=AUTHENTICATION_ERROR_CODES["PASSWORD_TOO_WEAK"],
                     error_message="PASSWORD_TOO_WEAK",
@@ -148,6 +148,7 @@ class ResetPasswordSpaceEndpoint(View):
             # set_password also hashes the password that the user will get
             user.set_password(password)
             user.is_password_autoset = False
+            user.is_password_reset_required = False
             # The reset link is only sent to the account's mailbox
             user.is_email_verified = True
             user.save()

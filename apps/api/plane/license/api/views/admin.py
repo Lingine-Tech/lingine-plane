@@ -33,6 +33,7 @@ from plane.db.models import User, Profile
 from plane.utils.cache import cache_response, invalidate_cache
 from plane.authentication.utils.login import user_login
 from plane.authentication.utils.host import base_host, user_ip
+from plane.authentication.utils.initial_password import initial_password_redirect
 from plane.authentication.rate_limit import throttle_auth_redirect
 from plane.authentication.utils.password import is_password_strong
 from plane.authentication.adapter.error import (
@@ -391,6 +392,10 @@ class InstanceAdminSignInEndpoint(View):
                 "?" + urlencode(exc.get_error_dict()),
             )
             return HttpResponseRedirect(url)
+        redirect = initial_password_redirect(request, user)
+        if redirect is not None:
+            return redirect
+
         # settings last active for the user
         user.is_active = True
         user.last_active = timezone.now()
