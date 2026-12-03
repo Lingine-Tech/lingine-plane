@@ -212,29 +212,32 @@ const getCycleColumns = (): IGroupByColumn[] | undefined => {
   return cycles;
 };
 
-const getModuleColumns = (): IGroupByColumn[] | undefined => {
-  // get current project details
-  const { currentProjectDetails } = store.projectRoot.project;
-  if (!currentProjectDetails || !currentProjectDetails?.id) return;
-  // get project module ids and module details
-  const { getProjectModuleDetails } = store.module;
-  // get module details
-  const moduleDetails = currentProjectDetails?.id ? getProjectModuleDetails(currentProjectDetails?.id) : undefined;
-  // map module details to group by columns
-  const modules: IGroupByColumn[] = [];
-  moduleDetails?.map((module) => {
-    modules.push({
-      id: module.id,
-      name: module.name,
-      icon: <ModuleOutline className="h-3.5 w-3.5" />,
-      payload: { module_ids: [module.id] },
-    });
-  });
+const getModuleColumns = ({ isWorkspaceLevel }: TGetColumns): IGroupByColumn[] | undefined => {
+  const { currentProjectDetails, joinedProjectIds, projectMap } = store.projectRoot.project;
+  const { getProjectModuleDetails, moduleMap } = store.module;
+  if (!isWorkspaceLevel && !currentProjectDetails?.id) return;
+
+  const joinedProjects = new Set(isWorkspaceLevel ? joinedProjectIds : []);
+  const moduleDetails = isWorkspaceLevel
+    ? Object.values(moduleMap).filter((module) => joinedProjects.has(module.project_id))
+    : getProjectModuleDetails(currentProjectDetails?.id ?? "");
+  const modules: IGroupByColumn[] = (moduleDetails ?? []).map((module) => ({
+    id: module.id,
+    name: isWorkspaceLevel ? `${projectMap[module.project_id].name} / ${module.name}` : module.name,
+    icon: <ModuleOutline className="h-3.5 w-3.5" />,
+    payload: isWorkspaceLevel
+      ? { project_id: module.project_id, module_ids: [module.id] }
+      : { module_ids: [module.id] },
+    isDropDisabled: isWorkspaceLevel,
+  }));
+  if (isWorkspaceLevel) modules.sort((left, right) => left.name.localeCompare(right.name));
+
   modules.push({
     id: "None",
     name: "None",
     icon: <ModuleOutline className="h-3.5 w-3.5" />,
     payload: {},
+    isDropDisabled: isWorkspaceLevel,
   });
   return modules;
 };

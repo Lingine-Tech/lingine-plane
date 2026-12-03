@@ -17,6 +17,7 @@ member of, mirroring ``WorkspaceStatesEndpoint`` / ``WorkspaceLabelsEndpoint``.
 from uuid import uuid4
 
 import pytest
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -42,9 +43,7 @@ def project(db, workspace, create_user):
         workspace=workspace,
         created_by=create_user,
     )
-    ProjectMember.objects.create(
-        project=project, member=create_user, workspace=workspace, role=20
-    )
+    ProjectMember.objects.create(project=project, member=create_user, workspace=workspace, role=20)
     return project
 
 
@@ -120,3 +119,22 @@ class TestWorkspaceCyclesModulesProjectScope:
         assert response.status_code == status.HTTP_200_OK
         ids = {str(row["id"]) for row in response.data}
         assert str(module.id) in ids, f"Expected module {module.id} in {response.data!r}"
+
+    @pytest.mark.django_db
+    def test_include_archived_modules_preserves_project_scope(self, session_client, outsider_client, workspace, module):
+        module.archived_at = timezone.now()
+        module.save(update_fields=["archived_at"])
+        url = MODULES_URL.format(slug=workspace.slug)
+
+        default_response = session_client.get(url)
+        assert default_response.status_code == status.HTTP_200_OK
+        assert default_response.data == []
+
+        params = {"include_archived": "true"}
+        response = session_client.get(url, params)
+        assert response.status_code == status.HTTP_200_OK
+        assert {str(row["id"]) for row in response.data} == {str(module.id)}
+
+        outsider_response = outsider_client.get(url, params)
+        assert outsider_response.status_code == status.HTTP_200_OK
+        assert outsider_response.data == []

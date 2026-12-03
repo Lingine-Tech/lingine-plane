@@ -15,8 +15,10 @@ export class ModuleService extends APIService {
     super(API_BASE_URL);
   }
 
-  async getWorkspaceModules(workspaceSlug: string): Promise<IModule[]> {
-    return this.get(`/api/workspaces/${workspaceSlug}/modules/`)
+  async getWorkspaceModules(workspaceSlug: string, includeArchived = false): Promise<IModule[]> {
+    return this.get(`/api/workspaces/${workspaceSlug}/modules/`, {
+      params: includeArchived ? { include_archived: true } : undefined,
+    })
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;

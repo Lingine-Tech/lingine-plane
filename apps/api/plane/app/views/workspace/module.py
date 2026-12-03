@@ -23,18 +23,19 @@ class WorkspaceModulesEndpoint(BaseAPIView):
     permission_classes = [WorkspaceViewerPermission]
 
     def get(self, request, slug):
+        include_archived = request.query_params.get("include_archived") == "true"
         modules = (
             Module.objects.filter(
                 workspace__slug=slug,
                 project__project_projectmember__member=request.user,
                 project__project_projectmember__is_active=True,
+                project__project_projectmember__deleted_at__isnull=True,
                 project__archived_at__isnull=True,
             )
             .select_related("project")
             .select_related("workspace")
             .select_related("lead")
             .prefetch_related("members")
-            .filter(archived_at__isnull=True)
             .prefetch_related(
                 Prefetch(
                     "link_module",
@@ -127,6 +128,9 @@ class WorkspaceModulesEndpoint(BaseAPIView):
             )
             .order_by(self.kwargs.get("order_by", "-created_at"))
         )
+
+        if not include_archived:
+            modules = modules.filter(archived_at__isnull=True)
 
         serializer = ModuleSerializer(modules, many=True).data
         return Response(serializer, status=status.HTTP_200_OK)
