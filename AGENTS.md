@@ -35,7 +35,7 @@
 ## Migrations
 
 - Generate migrations with `uv run python manage.py makemigrations <app> -n <name>`. The command also rewrites `apps/api/migrations_lockfile.txt`; commit it with the migration and never edit it by hand
-- A merge conflict in the lockfile means another PR added a migration to the same app first: merge `preview`, delete your migration, and run `makemigrations` again
+- A merge conflict in the lockfile means another PR added a migration to the same app first: merge `main`, delete your migration, and run `makemigrations` again
 - `migration-check.yml` fails a PR that touches migrations when the lockfile does not match the migration graph
 
 ## Backend tests (Docker)
@@ -56,4 +56,4 @@ Strings live in `packages/i18n/src/locales/<lang>/<namespace>.json`; `en` is the
 
 ## Pull requests
 
-Open PRs against `preview`. New `.py`, `.ts` and `.tsx` files need the `COPYRIGHT.txt` header (checked in CI, see `COPYRIGHT_CHECK.md`).
+Open development PRs against `main`. Open release PRs from `main` to `production`. New `.py`, `.ts` and `.tsx` files need the `COPYRIGHT.txt` header (checked in CI, see `COPYRIGHT_CHECK.md`).

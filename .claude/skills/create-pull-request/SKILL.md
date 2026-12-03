@@ -10,7 +10,7 @@ Create a pull request using the repo's PR template, a Plane work item ID as the 
 
 ## Workflow
 
-1. **Determine the base branch**: Default to `preview` unless the user specifies otherwise.
+1. **Determine the base branch**: Default to `main` for development PRs. For release PRs, run this workflow from `main` with `production` as the base. Follow any explicit branch choices from the user.
 
 2. **Gather context** (in parallel):
    - `git status -s` — check for uncommitted changes
@@ -40,7 +40,7 @@ Create a pull request using the repo's PR template, a Plane work item ID as the 
 
 5. **Push and create** (in parallel where possible):
    - Push branch with `-u` if no upstream is set
-   - Create PR via `gh pr create` using a HEREDOC for the body
+   - Create the PR with `gh pr create`, passing the selected `--base` and `--head` and using a HEREDOC for the body
 
 6. **Return the PR URL** to the user.
 
