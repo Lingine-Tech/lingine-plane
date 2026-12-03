@@ -4,12 +4,17 @@
 
 from django.urls import path
 
-from plane.api.views import UserEndpoint
+from plane.api.views.user import UserEndpoint, UserImportEndpoint
 
 urlpatterns = [
     path(
         "users/me/",
         UserEndpoint.as_view(http_method_names=["get"]),
         name="users",
+    ),
+    path(
+        "users/import/",
+        UserImportEndpoint.as_view(http_method_names=["post"]),
+        name="users-import",
     ),
 ]
