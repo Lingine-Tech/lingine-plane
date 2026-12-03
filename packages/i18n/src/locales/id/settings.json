@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Administrasi instans",
+    "setup": "Siapkan instans Plane Anda",
+    "setup_description": "Setelah penyiapan, Anda dapat mengelola instans Plane ini.",
+    "security_description": "Konfigurasikan pengaturan untuk seluruh instans agar instans Anda tetap aman.",
+    "name": "Nama instans",
+    "id": "ID instans",
+    "telemetry": "Telemetri",
+    "collect_usage": "Izinkan Plane mengumpulkan data penggunaan anonim",
+    "usage_description": "Plane menggunakan data penggunaan anonim untuk meningkatkan produk. Tidak ada informasi yang dapat mengidentifikasi individu yang dikumpulkan.",
+    "telemetry_policy": "Kebijakan telemetri",
+    "ai": "Kecerdasan buatan",
+    "images": "Gambar di Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

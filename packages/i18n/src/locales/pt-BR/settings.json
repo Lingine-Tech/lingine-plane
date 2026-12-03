@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Administração da instância",
+    "setup": "Configure sua instância do Plane",
+    "setup_description": "Após a configuração, você poderá gerenciar esta instância do Plane.",
+    "security_description": "Configure os ajustes gerais para proteger sua instância.",
+    "name": "Nome da instância",
+    "id": "ID da instância",
+    "telemetry": "Telemetria",
+    "collect_usage": "Permitir que o Plane colete dados de uso anônimos",
+    "usage_description": "O Plane usa dados de uso anônimos para melhorar o produto. Nenhuma informação de identificação pessoal é coletada.",
+    "telemetry_policy": "Política de telemetria",
+    "ai": "Inteligência artificial",
+    "images": "Imagens no Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

@@ -12,6 +12,7 @@ import { Button } from "@makeplane/propel/components/button";
 import { InputField } from "@makeplane/propel/components/input-field";
 import { Switch } from "@makeplane/propel/components/switch";
 import type { IInstance, IInstanceAdmin } from "@plane/types";
+import { useTranslation } from "@plane/i18n";
 // components
 import { ControllerInput } from "@/components/common/controller-input";
 import { setToast } from "@plane/blocks/toast";
@@ -25,6 +26,7 @@ export interface IGeneralConfigurationForm {
 
 export const GeneralConfigurationForm = observer(function GeneralConfigurationForm(props: IGeneralConfigurationForm) {
   const { instance, instanceAdmins } = props;
+  const { t } = useTranslation();
   // hooks
   const { updateInstanceInfo } = useInstance();
 
@@ -50,7 +52,7 @@ export const GeneralConfigurationForm = observer(function GeneralConfigurationFo
       reset(formData);
       setToast({
         type: "success",
-        title: "Success",
+        title: t("success"),
         message: "Settings updated successfully",
       });
     } catch (err) {
@@ -61,15 +63,15 @@ export const GeneralConfigurationForm = observer(function GeneralConfigurationFo
   return (
     <div className="space-y-8">
       <div className="space-y-4">
-        <div className="text-body-md-medium text-primary">Instance details</div>
+        <div className="text-body-md-medium text-primary">{t("admin_settings.title")}</div>
         <div className="grid-col grid w-full grid-cols-1 items-center justify-between gap-8 md:grid-cols-2 lg:grid-cols-3">
           <ControllerInput
             key="instance_name"
             name="instance_name"
             control={control}
             type="text"
-            label="Name of instance"
-            placeholder="Instance name"
+            label={t("admin_settings.name")}
+            placeholder={t("admin_settings.name")}
             error={Boolean(errors.instance_name)}
             required
           />
@@ -80,9 +82,9 @@ export const GeneralConfigurationForm = observer(function GeneralConfigurationFo
             type="email"
             size="lg"
             orientation="vertical"
-            label="Email"
+            label={t("auth.common.email.label")}
             value={instanceAdmins[0]?.user_detail?.email ?? ""}
-            placeholder="Admin email"
+            placeholder={t("auth.common.email.label")}
             autoComplete="on"
             disabled
           />
@@ -93,7 +95,7 @@ export const GeneralConfigurationForm = observer(function GeneralConfigurationFo
             type="text"
             size="lg"
             orientation="vertical"
-            label="Instance ID"
+            label={t("admin_settings.id")}
             value={instance.instance_id}
             disabled
           />
@@ -101,7 +103,9 @@ export const GeneralConfigurationForm = observer(function GeneralConfigurationFo
       </div>
 
       <div className="space-y-6">
-        <div className="border-b border-subtle pb-1.5 text-body-md-medium text-primary">Telemetry</div>
+        <div className="border-b border-subtle pb-1.5 text-body-md-medium text-primary">
+          {t("admin_settings.telemetry")}
+        </div>
         <div className="flex items-center gap-14">
           <div className="flex grow items-center gap-4">
             <div className="shrink-0">
@@ -110,17 +114,16 @@ export const GeneralConfigurationForm = observer(function GeneralConfigurationFo
               </div>
             </div>
             <div className="grow">
-              <div className="text-body-sm-medium leading-5 text-primary">Let Plane collect anonymous usage data</div>
+              <div className="text-body-sm-medium leading-5 text-primary">{t("admin_settings.collect_usage")}</div>
               <div className="text-body-xs-regular leading-5 text-tertiary">
-                No PII is collected.This anonymized data is used to understand how you use Plane and build new features
-                in line with{" "}
+                {t("admin_settings.usage_description")}{" "}
                 <a
                   href="https://developers.plane.so/self-hosting/telemetry"
                   target="_blank"
                   className="text-accent-primary hover:underline"
                   rel="noreferrer"
                 >
-                  our Telemetry Policy.
+                  {t("admin_settings.telemetry_policy")}
                 </a>
               </div>
             </div>
@@ -131,7 +134,7 @@ export const GeneralConfigurationForm = observer(function GeneralConfigurationFo
               name="is_telemetry_enabled"
               render={({ field: { value, onChange } }) => (
                 <Switch
-                  aria-label="Let Plane collect anonymous usage data"
+                  aria-label={t("admin_settings.collect_usage")}
                   checked={value ?? false}
                   onCheckedChange={onChange}
                   size="sm"
@@ -153,7 +156,7 @@ export const GeneralConfigurationForm = observer(function GeneralConfigurationFo
           }}
           loading={isSubmitting}
           disabled={!isDirty}
-          label={isSubmitting ? "Saving" : "Save changes"}
+          label={t(isSubmitting ? "common.saving" : "common.save_changes")}
         />
       </div>
     </div>

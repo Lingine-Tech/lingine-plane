@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Quản trị phiên bản",
+    "setup": "Thiết lập phiên bản Plane của bạn",
+    "setup_description": "Sau khi thiết lập, bạn có thể quản lý phiên bản Plane này.",
+    "security_description": "Định cấu hình cài đặt chung để bảo mật phiên bản của bạn.",
+    "name": "Tên phiên bản",
+    "id": "ID phiên bản",
+    "telemetry": "Dữ liệu đo từ xa",
+    "collect_usage": "Cho phép Plane thu thập dữ liệu sử dụng ẩn danh",
+    "usage_description": "Plane sử dụng dữ liệu sử dụng ẩn danh để cải thiện sản phẩm. Không thu thập thông tin nhận dạng cá nhân.",
+    "telemetry_policy": "Chính sách dữ liệu đo từ xa",
+    "ai": "Trí tuệ nhân tạo",
+    "images": "Hình ảnh trong Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

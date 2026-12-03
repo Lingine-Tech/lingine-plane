@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Amministrazione dell’istanza",
+    "setup": "Configuri la sua istanza di Plane",
+    "setup_description": "Dopo la configurazione, potrà gestire questa istanza di Plane.",
+    "security_description": "Configuri le impostazioni generali per proteggere la sua istanza.",
+    "name": "Nome dell’istanza",
+    "id": "ID dell’istanza",
+    "telemetry": "Telemetria",
+    "collect_usage": "Consenti a Plane di raccogliere dati di utilizzo anonimi",
+    "usage_description": "Plane usa dati di utilizzo anonimi per migliorare il prodotto. Non vengono raccolte informazioni che consentono di identificare le persone.",
+    "telemetry_policy": "Informativa sulla telemetria",
+    "ai": "Intelligenza artificiale",
+    "images": "Immagini in Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

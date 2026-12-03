@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Správa instance",
+    "setup": "Nastavte instanci Plane",
+    "setup_description": "Po dokončení nastavení můžete tuto instanci Plane spravovat.",
+    "security_description": "Nastavte zabezpečení pro celou instanci.",
+    "name": "Název instance",
+    "id": "ID instance",
+    "telemetry": "Telemetrie",
+    "collect_usage": "Povolte aplikaci Plane sbírat anonymní údaje o používání",
+    "usage_description": "Plane využívá anonymní údaje o používání ke zlepšování produktu. Neshromažďuje údaje umožňující identifikaci osob.",
+    "telemetry_policy": "Zásady telemetrie",
+    "ai": "Umělá inteligence",
+    "images": "Obrázky v Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

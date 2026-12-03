@@ -4,17 +4,18 @@
  * See the LICENSE file for details.
  */
 
-// local imports
+import { useTranslation } from "@plane/i18n";
 import { coreSidebarMenuLinks } from "./core";
 import type { TSidebarMenuItem } from "./types";
 
 export function useSidebarMenu(): TSidebarMenuItem[] {
+  const { t } = useTranslation();
   return [
-    coreSidebarMenuLinks.general,
-    coreSidebarMenuLinks.email,
-    coreSidebarMenuLinks.authentication,
-    coreSidebarMenuLinks.workspace,
-    coreSidebarMenuLinks.ai,
-    coreSidebarMenuLinks.image,
+    { ...coreSidebarMenuLinks.general, name: t("common.general") },
+    { ...coreSidebarMenuLinks.email, name: t("auth.common.email.label") },
+    { ...coreSidebarMenuLinks.authentication, name: t("workspace_settings.settings.members.details.authentication") },
+    { ...coreSidebarMenuLinks.workspace, name: t("common.workspaces") },
+    { ...coreSidebarMenuLinks.ai, name: t("admin_settings.ai") },
+    { ...coreSidebarMenuLinks.image, name: t("admin_settings.images") },
   ];
 }

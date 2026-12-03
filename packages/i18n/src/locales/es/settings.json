@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Administración de la instancia",
+    "setup": "Configure su instancia de Plane",
+    "setup_description": "Después de la configuración, podrá administrar esta instancia de Plane.",
+    "security_description": "Configure los ajustes generales para proteger su instancia.",
+    "name": "Nombre de la instancia",
+    "id": "ID de la instancia",
+    "telemetry": "Telemetría",
+    "collect_usage": "Permitir que Plane recopile datos de uso anónimos",
+    "usage_description": "Plane utiliza datos de uso anónimos para mejorar el producto. No se recopila información de identificación personal.",
+    "telemetry_policy": "Política de telemetría",
+    "ai": "Inteligencia artificial",
+    "images": "Imágenes en Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "インスタンス管理",
+    "setup": "Plane インスタンスを設定する",
+    "setup_description": "設定後は、この Plane インスタンスを管理できます。",
+    "security_description": "インスタンス全体の設定を構成して、インスタンスを保護します。",
+    "name": "インスタンス名",
+    "id": "インスタンス ID",
+    "telemetry": "テレメトリ",
+    "collect_usage": "Plane に匿名の利用状況データの収集を許可する",
+    "usage_description": "Plane は、製品の改善に匿名の利用状況データを使用します。個人を特定できる情報は収集しません。",
+    "telemetry_policy": "テレメトリポリシー",
+    "ai": "人工知能",
+    "images": "Plane 内の画像"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

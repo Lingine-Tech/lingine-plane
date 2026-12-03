@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "執行個體管理",
+    "setup": "設定您的 Plane 執行個體",
+    "setup_description": "設定完成後，您就可以管理這個 Plane 執行個體。",
+    "security_description": "設定執行個體層級的選項，以保護您的執行個體。",
+    "name": "執行個體名稱",
+    "id": "執行個體 ID",
+    "telemetry": "遙測",
+    "collect_usage": "允許 Plane 收集匿名使用資料",
+    "usage_description": "Plane 使用匿名使用資料改進產品，不會收集可識別個人身分的資訊。",
+    "telemetry_policy": "遙測政策",
+    "ai": "人工智慧",
+    "images": "Plane 中的圖片"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

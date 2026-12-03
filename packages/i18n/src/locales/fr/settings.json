@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Administration de l’instance",
+    "setup": "Configurez votre instance Plane",
+    "setup_description": "Après la configuration, vous pourrez administrer cette instance Plane.",
+    "security_description": "Configurez les paramètres généraux pour sécuriser votre instance.",
+    "name": "Nom de l’instance",
+    "id": "ID de l’instance",
+    "telemetry": "Télémétrie",
+    "collect_usage": "Autoriser Plane à collecter des données d’utilisation anonymes",
+    "usage_description": "Plane utilise des données d’utilisation anonymes pour améliorer le produit. Aucune information permettant d’identifier une personne n’est collectée.",
+    "telemetry_policy": "Politique de télémétrie",
+    "ai": "Intelligence artificielle",
+    "images": "Images dans Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "Instantiebeheer",
+    "setup": "Stel uw Plane-instantie in",
+    "setup_description": "Na de installatie kunt u deze Plane-instantie beheren.",
+    "security_description": "Configureer de algemene instellingen om uw instantie te beveiligen.",
+    "name": "Naam van instantie",
+    "id": "Instantie-ID",
+    "telemetry": "Telemetrie",
+    "collect_usage": "Plane toestaan anonieme gebruiksgegevens te verzamelen",
+    "usage_description": "Plane gebruikt anonieme gebruiksgegevens om het product te verbeteren. Er wordt geen persoonlijk identificeerbare informatie verzameld.",
+    "telemetry_policy": "Telemetriebeleid",
+    "ai": "Kunstmatige intelligentie",
+    "images": "Afbeeldingen in Plane"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {

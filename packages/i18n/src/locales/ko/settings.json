@@ -1,4 +1,18 @@
 {
+  "admin_settings": {
+    "title": "인스턴스 관리",
+    "setup": "Plane 인스턴스 설정",
+    "setup_description": "설정 후 이 Plane 인스턴스를 관리할 수 있습니다.",
+    "security_description": "인스턴스를 보호하려면 인스턴스 전체에 적용되는 설정을 구성합니다.",
+    "name": "인스턴스 이름",
+    "id": "인스턴스 ID",
+    "telemetry": "원격 분석",
+    "collect_usage": "Plane의 익명 사용 데이터 수집 허용",
+    "usage_description": "Plane은 제품 개선을 위해 익명 사용 데이터를 사용합니다. 개인을 식별할 수 있는 정보는 수집하지 않습니다.",
+    "telemetry_policy": "원격 분석 정책",
+    "ai": "인공 지능",
+    "images": "Plane의 이미지"
+  },
   "account_settings": {
     "profile": {
       "change_email_modal": {
