@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { observer } from "mobx-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 // icons
 import { HideOutline, ShowOutline } from "@makeplane/propel/icons";
@@ -77,12 +78,13 @@ export const ResetPasswordForm = observer(function ResetPasswordForm() {
 
   const isButtonDisabled = useMemo(
     () =>
-      !!resetFormData.password &&
-      getPasswordStrength(resetFormData.password) === E_PASSWORD_STRENGTH.STRENGTH_VALID &&
-      resetFormData.password === resetFormData.confirm_password
-        ? false
-        : true,
-    [resetFormData]
+      !uidb64 ||
+      !token ||
+      !csrfToken ||
+      !resetFormData.password ||
+      getPasswordStrength(resetFormData.password) !== E_PASSWORD_STRENGTH.STRENGTH_VALID ||
+      resetFormData.password !== resetFormData.confirm_password,
+    [csrfToken, resetFormData, token, uidb64]
   );
 
   useEffect(() => {
@@ -146,7 +148,6 @@ export const ResetPasswordForm = observer(function ResetPasswordForm() {
             onFocus={() => setIsPasswordInputFocused(true)}
             onBlur={() => setIsPasswordInputFocused(false)}
             autoComplete="new-password"
-            autoFocus
             endIcon={
               <button
                 type="button"
@@ -215,6 +216,11 @@ export const ResetPasswordForm = observer(function ResetPasswordForm() {
           label={t("auth.common.password.submit")}
           disabled={isButtonDisabled}
         />
+        <div className="flex justify-center">
+          <Link href="/accounts/forgot-password/" className="text-body-sm-medium text-accent-primary hover:underline">
+            {t("auth.common.forgot_password")}
+          </Link>
+        </div>
       </form>
     </FormContainer>
   );

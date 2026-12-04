@@ -14,6 +14,7 @@ from plane.authentication.utils.login import user_login
 from plane.authentication.rate_limit import throttle_auth_redirect
 from plane.license.models import Instance
 from plane.authentication.utils.host import base_host
+from plane.authentication.utils.initial_password import initial_password_redirect
 from plane.authentication.utils.redirection_path import get_redirection_path
 from plane.authentication.utils.user_auth_workflow import post_user_auth_workflow
 from plane.db.models import User
@@ -112,6 +113,9 @@ class SignInAuthEndpoint(View):
                 callback=post_user_auth_workflow,
             )
             user = provider.authenticate()
+            redirect = initial_password_redirect(request, user)
+            if redirect is not None:
+                return redirect
             # Login the user and record his device info
             user_login(request=request, user=user, is_app=True)
             # Get the redirection path

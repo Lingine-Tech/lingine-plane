@@ -76,6 +76,36 @@ def django_client():
 
 
 @pytest.mark.contract
+@pytest.mark.django_db
+def test_signed_in_member_can_request_and_use_an_emailed_reset(
+    settings, monkeypatch, setup_instance, create_user, mocker
+):
+    settings.SKIP_ENV_VAR = False
+    monkeypatch.setenv("EMAIL_HOST", "smtp.example.invalid")
+    mail = mocker.patch("plane.authentication.views.app.password_management.forgot_password.delay")
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(create_user)
+    payload = {"email": create_user.email}
+    url = "/auth/forgot-password/"
+
+    assert client.post(url, payload, content_type="application/json").status_code == status.HTTP_403_FORBIDDEN
+    csrf_token = client.get("/auth/get-csrf-token/").json()["csrf_token"]
+    response = client.post(url, payload, content_type="application/json", HTTP_X_CSRFTOKEN=csrf_token)
+    assert response.status_code == status.HTTP_200_OK
+    mail.assert_called_once()
+    _, email, uid, token, _ = mail.call_args.args
+    assert email == create_user.email
+
+    new_password = "Orbit-Magnet!River_827-Pine"
+    response = client.post(
+        f"/auth/reset-password/{uid}/{token}/", {"password": new_password, "csrfmiddlewaretoken": csrf_token}
+    )
+    assert response.status_code == status.HTTP_302_FOUND
+    create_user.refresh_from_db()
+    assert create_user.check_password(new_password)
+
+
+@pytest.mark.contract
 class TestMagicLinkGenerate:
     """Test magic link generation functionality"""
 

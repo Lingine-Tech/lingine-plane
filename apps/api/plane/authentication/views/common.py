@@ -82,8 +82,9 @@ class ChangePasswordEndpoint(APIView):
             )
             return Response(exc.get_error_dict(), status=status.HTTP_400_BAD_REQUEST)
 
-        # check the password score
-        if not is_password_strong(new_password):
+        # An administrator-issued password must be replaced, not just re-entered.
+        reuses_initial_password = user.is_password_reset_required and user.check_password(new_password)
+        if not is_password_strong(new_password) or reuses_initial_password:
             exc = AuthenticationException(
                 error_code=AUTHENTICATION_ERROR_CODES["PASSWORD_TOO_WEAK"],
                 error_message="PASSWORD_TOO_WEAK",
@@ -93,6 +94,7 @@ class ChangePasswordEndpoint(APIView):
         # set_password also hashes the password that the user will get
         user.set_password(new_password)
         user.is_password_autoset = False
+        user.is_password_reset_required = False
         user.save()
         user_login(user=user, request=request, is_app=True)
         return Response({"message": "Password updated successfully"}, status=status.HTTP_200_OK)

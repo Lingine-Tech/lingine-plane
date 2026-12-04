@@ -42,8 +42,10 @@ class UserLiteSerializer(BaseSerializer):
 class UserImportEntrySerializer(serializers.Serializer):
     id = serializers.UUIDField(read_only=True)
     email = serializers.EmailField(max_length=254)
-    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True, required=False)
     is_email_verified = serializers.BooleanField(read_only=True)
+    temporary_password = serializers.CharField(read_only=True)
+    email_sent = serializers.BooleanField(read_only=True)
 
     def validate_email(self, value):
         return value.lower()
@@ -56,6 +58,16 @@ class UserImportEntrySerializer(serializers.Serializer):
 
 class UserImportSerializer(serializers.Serializer):
     users = UserImportEntrySerializer(many=True, allow_empty=False, max_length=10)
+    send_credentials = serializers.BooleanField(default=False, write_only=True)
+
+    def validate(self, attrs):
+        sends_temporary_passwords = attrs["send_credentials"]
+        for entry in attrs["users"]:
+            if sends_temporary_passwords and "password" in entry:
+                raise serializers.ValidationError({"users": "Omit passwords when sending generated credentials."})
+            if not sends_temporary_passwords and "password" not in entry:
+                raise serializers.ValidationError({"users": "Each imported account must include a password."})
+        return attrs
 
     def validate_users(self, users):
         emails = {user["email"] for user in users}
