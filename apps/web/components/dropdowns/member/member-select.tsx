@@ -12,7 +12,7 @@ import { Avatar } from "@makeplane/propel/components/avatar";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@makeplane/propel/components/menu";
-import { UserCircleOutline } from "@makeplane/propel/icons";
+import { ChatOutline, UserCircleOutline } from "@makeplane/propel/icons";
 // plane imports
 import { MemberSelect as MemberSelectBlock } from "@plane/blocks/property-select";
 import type { MemberOption, MemberSelectVariant } from "@plane/blocks/property-select";
@@ -191,10 +191,17 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
       />
     );
     if (!showProfileLinks || !slug) return select;
-    const profiles = selected.filter(
-      (member) => !member.suspended && member.name && getWorkspaceMemberDetails(member.id)
-    );
+    const profiles = selected.flatMap((member) => {
+      if (member.suspended || !member.name) return [];
+      const membership = getWorkspaceMemberDetails(member.id);
+      if (!membership) return [];
+      return [{ ...member, feishuChatUrl: membership.is_active ? membership.feishu_chat_url : undefined }];
+    });
     if (!profiles.length) return select;
+
+    const feishuMembers = profiles.filter((member) => member.feishuChatUrl);
+    const singleFeishuUrl = selected.length === 1 ? feishuMembers[0]?.feishuChatUrl : undefined;
+    const feishuLabel = t("profile.details.message_on_feishu");
 
     return (
       <div className="flex min-w-0 items-center gap-1">
@@ -222,6 +229,43 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
             ))}
           </MenuContent>
         </Menu>
+        {singleFeishuUrl ? (
+          <IconButton
+            variant="ghost"
+            size="sm"
+            aria-label={feishuLabel}
+            icon={<Icon icon={ChatOutline} />}
+            nativeButton={false}
+            render={<a href={singleFeishuUrl} target="_blank" rel="noopener noreferrer" aria-label={feishuLabel} />}
+          />
+        ) : (
+          feishuMembers.length > 0 && (
+            <Menu>
+              <MenuTrigger
+                render={
+                  <IconButton variant="ghost" size="sm" aria-label={feishuLabel} icon={<Icon icon={ChatOutline} />} />
+                }
+              />
+              <MenuContent side="bottom" align="end">
+                {feishuMembers.map((member) => (
+                  <MenuItem
+                    key={member.id}
+                    label={member.display_name}
+                    icon={<Avatar size="xs" src={member.avatar_url ?? ""} alt={member.name} />}
+                    render={
+                      <a
+                        href={member.feishuChatUrl ?? undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={member.display_name}
+                      />
+                    }
+                  />
+                ))}
+              </MenuContent>
+            </Menu>
+          )
+        )}
       </div>
     );
   }
