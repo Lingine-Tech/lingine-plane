@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "Siklus berhasil dibuat.",
+    "schedule": {
+      "forever": "Tanpa batas",
+      "date_range_required": "Pilih tanggal mulai dan tanggal selesai untuk siklus pertama.",
+      "cooldown_whole_days": "Masukkan jumlah hari sebagai bilangan bulat nol atau lebih."
+    },
     "add_cycle": "Tambah siklus",
     "more_details": "Detail lebih lanjut",
     "cycle": "Siklus",

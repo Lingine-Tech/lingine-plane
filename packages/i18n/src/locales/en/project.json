@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "Cycle created.",
+    "schedule": {
+      "forever": "Never ends",
+      "date_range_required": "Choose a start and end date for the first cycle.",
+      "cooldown_whole_days": "Enter a whole number of days, zero or greater."
+    },
     "add_cycle": "Add cycle",
     "more_details": "More details",
     "cycle": "Cycle",

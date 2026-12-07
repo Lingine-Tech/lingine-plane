@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "Cyklus bol vytvorený.",
+    "schedule": {
+      "forever": "Bez konca",
+      "date_range_required": "Vyberte dátum začiatku a konca prvého cyklu.",
+      "cooldown_whole_days": "Zadajte počet dní ako celé nezáporné číslo."
+    },
     "add_cycle": "Pridať cyklus",
     "more_details": "Viac detailov",
     "cycle": "Cyklus",

@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "Đã tạo chu kỳ.",
+    "schedule": {
+      "forever": "Không bao giờ kết thúc",
+      "date_range_required": "Chọn ngày bắt đầu và ngày kết thúc cho chu kỳ đầu tiên.",
+      "cooldown_whole_days": "Nhập số ngày dưới dạng số nguyên lớn hơn hoặc bằng không."
+    },
     "add_cycle": "Thêm chu kỳ",
     "more_details": "Thêm chi tiết",
     "cycle": "Chu kỳ",

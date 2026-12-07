@@ -12,6 +12,7 @@ import { computedFn } from "mobx-utils";
 import type {
   ICycle,
   TCyclePlotType,
+  TCycleCreatePayload,
   TProgressSnapshot,
   TCycleEstimateDistribution,
   TCycleDistribution,
@@ -79,7 +80,7 @@ export interface ICycleStore {
     analytic_type: string
   ) => Promise<TCycleDistribution | TCycleEstimateDistribution>;
   // crud
-  createCycle: (workspaceSlug: string, projectId: string, data: Partial<ICycle>) => Promise<ICycle>;
+  createCycle: (workspaceSlug: string, projectId: string, data: TCycleCreatePayload) => Promise<ICycle>;
   updateCycleDetails: (
     workspaceSlug: string,
     projectId: string,
@@ -578,7 +579,7 @@ export class CycleStore implements ICycleStore {
    * @returns
    */
   createCycle = action(
-    async (workspaceSlug: string, projectId: string, data: Partial<ICycle>) =>
+    async (workspaceSlug: string, projectId: string, data: TCycleCreatePayload) =>
       await this.cycleService.createCycle(workspaceSlug, projectId, data).then((response) => {
         runInAction(() => {
           set(this.cycleMap, [response.id], response);
@@ -619,7 +620,7 @@ export class CycleStore implements ICycleStore {
    */
   deleteCycle = async (workspaceSlug: string, projectId: string, cycleId: string) =>
     await this.cycleService.deleteCycle(workspaceSlug, projectId, cycleId).then(() => {
-      runInAction(() => {
+      return runInAction(() => {
         delete this.cycleMap[cycleId];
         delete this.activeCycleIdMap[cycleId];
         if (this.rootStore.favorite.entityMap[cycleId]) this.rootStore.favorite.removeFavoriteFromStore(cycleId);
@@ -691,7 +692,7 @@ export class CycleStore implements ICycleStore {
     await this.cycleArchiveService
       .archiveCycle(workspaceSlug, projectId, cycleId)
       .then((response) => {
-        runInAction(() => {
+        return runInAction(() => {
           set(this.cycleMap, [cycleId, "archived_at"], response.archived_at);
           if (this.rootStore.favorite.entityMap[cycleId]) this.rootStore.favorite.removeFavoriteFromStore(cycleId);
         });
@@ -714,7 +715,7 @@ export class CycleStore implements ICycleStore {
     await this.cycleArchiveService
       .restoreCycle(workspaceSlug, projectId, cycleId)
       .then(() => {
-        runInAction(() => {
+        return runInAction(() => {
           set(this.cycleMap, [cycleId, "archived_at"], null);
         });
       })

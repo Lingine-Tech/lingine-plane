@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "サイクルを作成しました。",
+    "schedule": {
+      "forever": "無期限",
+      "date_range_required": "最初のサイクルの開始日と終了日を選択してください。",
+      "cooldown_whole_days": "日数には 0 以上の整数を入力してください。"
+    },
     "add_cycle": "サイクルを追加",
     "more_details": "詳細情報",
     "cycle": "サイクル",

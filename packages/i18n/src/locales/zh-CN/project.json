@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "周期已创建。",
+    "schedule": {
+      "forever": "永不结束",
+      "date_range_required": "请选择首个周期的开始日期和结束日期。",
+      "cooldown_whole_days": "请输入大于或等于零的整数天数。"
+    },
     "add_cycle": "添加周期",
     "more_details": "更多详情",
     "cycle": "周期",

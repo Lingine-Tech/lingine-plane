@@ -101,6 +101,29 @@ class Cycle(ProjectBaseModel):
         return f"{self.name} <{self.project.name}>"
 
 
+class CycleSchedule(ProjectBaseModel):
+    name = models.CharField(max_length=255)
+    duration_days = models.PositiveIntegerField()
+    cooldown_days = models.PositiveIntegerField()
+    # Counts successors; null keeps one upcoming cycle scheduled indefinitely.
+    future_cycles = models.PositiveSmallIntegerField(null=True)
+    auto_rollover = models.BooleanField()
+
+    class Meta:
+        db_table = "cycle_schedules"
+
+
+class CycleOccurrence(models.Model):
+    cycle = models.OneToOneField(Cycle, on_delete=models.CASCADE, primary_key=True, related_name="occurrence")
+    schedule = models.ForeignKey(CycleSchedule, on_delete=models.CASCADE, related_name="occurrences")
+    number = models.PositiveIntegerField()
+    rollover_pending = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "cycle_occurrences"
+        constraints = [models.UniqueConstraint(fields=["schedule", "number"], name="unique_cycle_schedule_round")]
+
+
 class CycleIssue(ProjectBaseModel):
     """
     Cycle Issues

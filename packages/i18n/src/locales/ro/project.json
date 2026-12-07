@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "Ciclul a fost creat.",
+    "schedule": {
+      "forever": "Fără sfârșit",
+      "date_range_required": "Selectați data de început și data de sfârșit pentru primul ciclu.",
+      "cooldown_whole_days": "Introduceți numărul de zile ca număr întreg mai mare sau egal cu zero."
+    },
     "add_cycle": "Adaugă ciclu",
     "more_details": "Mai multe detalii",
     "cycle": "Ciclu",

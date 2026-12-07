@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "週期已建立。",
+    "schedule": {
+      "forever": "永不結束",
+      "date_range_required": "請選擇第一個週期的開始和結束日期。",
+      "cooldown_whole_days": "請輸入大於或等於零的整數天數。"
+    },
     "add_cycle": "新增週期",
     "more_details": "更多詳細資訊",
     "cycle": "週期",

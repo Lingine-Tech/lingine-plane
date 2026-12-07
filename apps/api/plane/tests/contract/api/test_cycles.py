@@ -88,6 +88,34 @@ class TestCycleListCreateAPIEndpoint:
         assert created_cycle.owned_by_id is not None
 
     @pytest.mark.django_db
+    def test_create_schedule_reserves_future_dates(self, api_key_client, workspace, project):
+        url = self.get_cycle_url(workspace.slug, project.pk)
+        start = timezone.localdate() + timedelta(days=7)
+        payload = {
+            "name": "Weekly review",
+            "start_date": start.isoformat(),
+            "end_date": (start + timedelta(days=6)).isoformat(),
+            "schedule": {"cooldown_days": 1, "future_cycles": 1, "auto_rollover": True},
+        }
+        response = api_key_client.post(url, payload, format="json")
+        assert response.status_code == status.HTTP_201_CREATED, response.data
+        first, second = Cycle.objects.filter(project=project).order_by("start_date")
+        assert str(first.pk) == str(response.data["id"])
+        assert second.start_date.date() == start + timedelta(days=8)
+
+        conflict = api_key_client.post(
+            url,
+            {
+                "name": "Other cycle",
+                "start_date": second.start_date.isoformat(),
+                "end_date": second.end_date.isoformat(),
+            },
+            format="json",
+        )
+        assert conflict.status_code == status.HTTP_400_BAD_REQUEST
+        assert Cycle.objects.filter(project=project).count() == 2
+
+    @pytest.mark.django_db
     def test_create_cycle_invalid_data(self, api_key_client, workspace, project):
         """Test cycle creation with invalid data"""
         url = self.get_cycle_url(workspace.slug, project.id)
