@@ -4,6 +4,7 @@
 
 # Python imports
 import json
+from collections import defaultdict
 
 
 # Third Party imports
@@ -16,7 +17,6 @@ from django.utils import timezone
 
 # Module imports
 from plane.app.serializers import IssueActivitySerializer
-from plane.bgtasks.feishu_notification_task import enqueue_feishu_issue_notifications
 from plane.bgtasks.notification_task import notifications
 from plane.db.models import (
     CommentReaction,
@@ -95,6 +95,10 @@ def track_description(
         ):
             last_activity.created_at = timezone.now()
             last_activity.save(update_fields=["created_at"])
+            # Keep the coalesced timeline entry, but send this edit's values to the inbox.
+            last_activity.old_value = current_instance.get("description_html")
+            last_activity.new_value = requested_data.get("description_html")
+            return last_activity
         else:
             issue_activities.append(
                 IssueActivity(
@@ -428,8 +432,14 @@ def track_assignees(
             )
         )
 
-    # Create assignees subscribers to the issue and ignore if already
-    IssueSubscriber.objects.bulk_create(bulk_subscribers, batch_size=10, ignore_conflicts=True)
+    if bulk_subscribers:
+        IssueSubscriber.objects.filter(
+            issue_id=issue_id,
+            project_id=project_id,
+            subscriber_id__in=[subscription.subscriber_id for subscription in bulk_subscribers],
+            is_workspace_admin_subscription=True,
+        ).update(is_workspace_admin_subscription=False)
+        IssueSubscriber.objects.bulk_create(bulk_subscribers, batch_size=10, ignore_conflicts=True)
 
     for dropped_assignee in dropped_assginees:
         # validate uuids
@@ -622,6 +632,7 @@ def create_issue_activity(
             issue_activities,
             epoch,
         )
+    return [issue_activity]
 
 
 def update_issue_activity(
@@ -657,10 +668,11 @@ def update_issue_activity(
     requested_data = json.loads(requested_data) if requested_data is not None else None
     current_instance = json.loads(current_instance) if current_instance is not None else None
 
+    reused_activities = []
     for key in requested_data:
         func = ISSUE_ACTIVITY_MAPPER.get(key)
         if func is not None:
-            func(
+            reused_activity = func(
                 requested_data=requested_data,
                 current_instance=current_instance,
                 issue_id=issue_id,
@@ -670,6 +682,9 @@ def update_issue_activity(
                 issue_activities=issue_activities,
                 epoch=epoch,
             )
+            if reused_activity is not None:
+                reused_activities.append(reused_activity)
+    return reused_activities
 
 
 def delete_issue_activity(
@@ -801,7 +816,9 @@ def create_cycle_issue_activity(
 
     # Updated Records:
     updated_records = current_instance.get("updated_cycle_issues", [])
-    created_records = json.loads(current_instance.get("created_cycle_issues", []))
+    created_records = current_instance.get("created_cycle_issues", [])
+    if isinstance(created_records, str):
+        created_records = json.loads(created_records)
 
     for updated_record in updated_records:
         old_cycle = Cycle.objects.filter(pk=updated_record.get("old_cycle_id", None), project_id=project_id).first()
@@ -1614,9 +1631,10 @@ def issue_activity(
             "intake.activity.created": create_intake_activity,
         }
 
+        reused_activities = []
         func = ACTIVITY_MAPPER.get(type)
         if func is not None:
-            func(
+            reused_activities = func(
                 requested_data=requested_data,
                 current_instance=current_instance,
                 issue_id=issue_id,
@@ -1627,30 +1645,33 @@ def issue_activity(
                 epoch=epoch,
             )
 
-        # Save all the values to database
         issue_activities_created = IssueActivity.objects.bulk_create(issue_activities)
+        if type.startswith("issue_draft."):
+            return
 
-        if notification:
+        # A cycle or relation change can affect multiple work items in the same task.
+        activities_by_issue = defaultdict(list)
+        for activity in (reused_activities or []) + issue_activities_created:
+            if activity.issue_id:
+                activities_by_issue[str(activity.issue_id)].append(activity)
+        if notification and issue_id:
+            # An event can still carry a mention or subscribe the actor without a new timeline row.
+            activities_by_issue.setdefault(str(issue_id), [])
+
+        for activity_issue_id, activities in activities_by_issue.items():
+            admin_only = not notification or activity_issue_id != str(issue_id)
             notifications.delay(
                 type=type,
-                issue_id=issue_id,
+                issue_id=activity_issue_id,
                 actor_id=actor_id,
                 project_id=project_id,
                 subscriber=subscriber,
                 issue_activities_created=json.dumps(
-                    IssueActivitySerializer(issue_activities_created, many=True).data,
-                    cls=DjangoJSONEncoder,
+                    IssueActivitySerializer(activities, many=True).data, cls=DjangoJSONEncoder
                 ),
-                requested_data=requested_data,
-                current_instance=current_instance,
-            )
-        elif type in ("issue.activity.created", "issue.activity.updated"):
-            # Some paths (e.g. batch date edits) record activities without inbox notifications.
-            enqueue_feishu_issue_notifications(
-                project=project,
-                issue_id=issue_id,
-                event_type=type,
-                activity_ids=[str(activity.id) for activity in issue_activities_created],
+                requested_data=None if admin_only else requested_data,
+                current_instance=None if admin_only else current_instance,
+                admin_only=admin_only,
             )
 
         return

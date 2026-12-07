@@ -51,6 +51,7 @@ def feishu(issue, create_user, settings, mocker):
     settings.FEISHU_WORKSPACE_SLUG = issue.workspace.slug
     FeishuUserBinding.objects.create(workspace=issue.workspace, app_id="cli_test", user=create_user, open_id="ou_test")
     settings.APP_BASE_URL = "http://localhost:3000"
+    mocker.patch.object(notifications, "delay", side_effect=notifications.run)
 
     def respond(url, **kwargs):
         response = Mock(status_code=200)
@@ -231,10 +232,8 @@ def test_inbox_dispatch_combines_assignee_summary_and_inbox_receivers(
     for user in (actor, watcher):
         WorkspaceMember.objects.create(workspace=issue.workspace, member=user, role=15)
         ProjectMember.objects.create(project=issue.project, member=user, role=15)
-    for subscriber in (create_user, watcher):
-        IssueSubscriber.objects.create(project=issue.project, issue=issue, subscriber=subscriber)
+    IssueSubscriber.objects.create(project=issue.project, issue=issue, subscriber=watcher)
     FeishuUserBinding.objects.create(workspace=issue.workspace, app_id="cli_test", user=watcher, open_id="ou_watcher")
-    mocker.patch.object(notifications, "delay", side_effect=notifications.run)
     enqueue = mocker.patch.object(send_feishu_issue_notifications, "delay")
 
     with django_capture_on_commit_callbacks(execute=True):
@@ -250,6 +249,31 @@ def test_inbox_dispatch_combines_assignee_summary_and_inbox_receivers(
     for message in messages.values():
         card = json.loads(message["content"])
         assert card["body"]["elements"][1]["text"]["content"] == "优先级：低 → 高"
+
+
+def test_feishu_forwards_a_deleted_issue_without_a_broken_link(
+    issue, feishu, mocker, django_capture_on_commit_callbacks
+):
+    actor = User.objects.create(email="deleter@example.com", username="deleter")
+    Issue.all_objects.filter(pk=issue.pk).update(deleted_at=timezone.now())
+    enqueue = mocker.patch.object(send_feishu_issue_notifications, "delay")
+    with django_capture_on_commit_callbacks(execute=True):
+        issue_activity(
+            type="issue.activity.deleted",
+            requested_data=json.dumps({"issue_id": str(issue.id)}),
+            current_instance=None,
+            issue_id=str(issue.id),
+            project_id=str(issue.project_id),
+            actor_id=str(actor.id),
+            epoch=int(timezone.now().timestamp()),
+        )
+    enqueue.assert_called_once()
+    send_feishu_issue_notifications.apply(kwargs=enqueue.call_args.kwargs, throw=True)
+
+    assert feishu.call_count == 2
+    card = json.loads(feishu.call_args.kwargs["json"]["content"])
+    assert card["header"]["title"]["content"] == "工作项已删除"
+    assert all(element["tag"] != "button" for element in card["body"]["elements"])
 
 
 def test_inbox_mentions_and_comments_are_forwarded_without_private_comment_body(issue, create_user, feishu):

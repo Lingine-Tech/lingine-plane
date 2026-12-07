@@ -578,6 +578,7 @@ class IssueSubscriber(ProjectBaseModel):
         on_delete=models.CASCADE,
         related_name="issue_subscribers",
     )
+    is_workspace_admin_subscription = models.BooleanField(default=False)
 
     class Meta:
         unique_together = ["issue", "subscriber", "deleted_at"]

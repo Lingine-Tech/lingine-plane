@@ -4,8 +4,6 @@
 
 # Python imports
 import json
-import uuid
-from uuid import UUID
 
 
 # Module imports
@@ -25,8 +23,10 @@ from plane.db.models import (
     IssueActivity,
     UserNotificationPreference,
     ProjectMember,
+    WorkspaceMember,
 )
-from django.db.models import Subquery
+from plane.db.models.project import ROLE
+from django.db.models import Q, Subquery
 
 # Third Party imports
 from celery import shared_task
@@ -92,7 +92,10 @@ def extract_mentions_as_subscribers(project_id, issue_id, mentions):
         # If the particular mention has not already been subscribed to the issue, he must be sent the mentioned notification # noqa: E501
         if (
             not IssueSubscriber.objects.filter(
-                issue_id=issue_id, subscriber_id=mention_id, project_id=project_id
+                issue_id=issue_id,
+                subscriber_id=mention_id,
+                project_id=project_id,
+                is_workspace_admin_subscription=False,
             ).exists()
             and not IssueAssignee.objects.filter(
                 project_id=project_id, issue_id=issue_id, assignee_id=mention_id
@@ -172,8 +175,8 @@ def create_mention_notification(project, notification_comment, issue, actor_id, 
                 "name": str(issue.name),
                 "identifier": str(issue.project.identifier),
                 "sequence_id": issue.sequence_id,
-                "state_name": issue.state.name,
-                "state_group": issue.state.group,
+                "state_name": issue.state.name if issue.state else "",
+                "state_group": issue.state.group if issue.state else "",
             },
             "issue_activity": {
                 "id": str(activity.get("id")),
@@ -189,6 +192,45 @@ def create_mention_notification(project, notification_comment, issue, actor_id, 
     )
 
 
+ADMIN_ONLY_ACTIVITY_ENTITIES = {"cycle", "module", "issue_reaction", "comment_reaction", "issue_vote"}
+
+
+def workspace_admin_subscribers(issue, *, deleted):
+    workspace_admins = WorkspaceMember.objects.filter(
+        workspace_id=issue.workspace_id, role=ROLE.ADMIN.value, is_active=True, member__is_bot=False
+    ).values("member_id")
+    project_members = ProjectMember.objects.filter(
+        project_id=issue.project_id,
+        workspace_id=issue.workspace_id,
+        is_active=True,
+        member__is_active=True,
+        member_id__in=Subquery(workspace_admins),
+    )
+    if not issue.project.guest_view_all_features:
+        project_members = project_members.filter(Q(role__gt=ROLE.GUEST.value) | Q(member_id=issue.created_by_id))
+    admin_ids = set(project_members.values_list("member_id", flat=True))
+
+    if not deleted and admin_ids:
+        existing = IssueSubscriber.objects.filter(issue_id=issue.id, subscriber_id__in=admin_ids).values_list(
+            "subscriber_id", flat=True
+        )
+        IssueSubscriber.objects.bulk_create(
+            [
+                IssueSubscriber(
+                    workspace_id=issue.workspace_id,
+                    project_id=issue.project_id,
+                    issue_id=issue.id,
+                    subscriber_id=admin_id,
+                    is_workspace_admin_subscription=True,
+                )
+                for admin_id in admin_ids.difference(existing)
+            ],
+            batch_size=100,
+            ignore_conflicts=True,
+        )
+    return admin_ids
+
+
 @shared_task
 def notifications(
     type,
@@ -199,29 +241,36 @@ def notifications(
     issue_activities_created,
     requested_data,
     current_instance,
+    admin_only=False,
 ):
-    project = None
+    if not issue_id or type.startswith("issue_draft."):
+        return
+
     created_notifications = []
+    deleted = type == "issue.activity.deleted"
+    admin_only = admin_only or deleted or type.split(".", 1)[0] in ADMIN_ONLY_ACTIVITY_ENTITIES
+    activities = []
+    project = None
     try:
-        issue_activities_created = (
-            json.loads(issue_activities_created) if issue_activities_created is not None else None
+        activities = json.loads(issue_activities_created) if issue_activities_created else []
+        issue = (
+            Issue.all_objects.filter(
+                pk=issue_id,
+                project_id=project_id,
+                project__deleted_at__isnull=True,
+                workspace__deleted_at__isnull=True,
+                deleted_at__isnull=not deleted,
+                is_draft=False,
+            )
+            .select_related("project__workspace", "state")
+            .first()
         )
-        if type not in [
-            "cycle.activity.created",
-            "cycle.activity.deleted",
-            "module.activity.created",
-            "module.activity.deleted",
-            "issue_reaction.activity.created",
-            "issue_reaction.activity.deleted",
-            "comment_reaction.activity.created",
-            "comment_reaction.activity.deleted",
-            "issue_vote.activity.created",
-            "issue_vote.activity.deleted",
-            "issue_draft.activity.created",
-            "issue_draft.activity.updated",
-            "issue_draft.activity.deleted",
-        ]:
-            project = Project.objects.get(pk=project_id)
+        if issue is None:
+            return
+        project = issue.project
+        state_name = issue.state.name if issue.state else ""
+        state_group = issue.state.group if issue.state else ""
+        if activities or not admin_only:
             # Create Notifications
             bulk_notifications = []
             bulk_email_logs = []
@@ -237,81 +286,74 @@ def notifications(
                 "member_id", flat=True
             )
 
-            # Get new mentions from the newer instance
-            new_mentions = get_new_mentions(requested_instance=requested_data, current_instance=current_instance)
-            new_mentions = list(set(new_mentions) & {str(member) for member in project_members})
-            removed_mention = get_removed_mentions(requested_instance=requested_data, current_instance=current_instance)
-
+            issue_subscriptions = IssueSubscriber.objects.filter(
+                workspace_id=issue.workspace_id, project_id=project_id, issue_id=issue_id
+            )
+            new_mentions = []
+            removed_mention = []
             comment_mentions = []
-            all_comment_mentions = []
-
-            # Get New Subscribers from the mentions of the newer instance
-            requested_mentions = extract_mentions(issue_instance=requested_data)
-            mention_subscribers = extract_mentions_as_subscribers(
-                project_id=project_id, issue_id=issue_id, mentions=requested_mentions
-            )
-
-            for issue_activity in issue_activities_created:
-                issue_comment = issue_activity.get("issue_comment")
-                issue_comment_new_value = issue_activity.get("new_value")
-                issue_comment_old_value = issue_activity.get("old_value")
-                if issue_comment is not None:
-                    # TODO: Maybe save the comment mentions, so that in future, we can filter out the issues based on comment mentions as well.
-
-                    all_comment_mentions = all_comment_mentions + extract_comment_mentions(issue_comment_new_value)
-
-                    new_comment_mentions = get_new_comment_mentions(
-                        old_value=issue_comment_old_value,
-                        new_value=issue_comment_new_value,
-                    )
-                    comment_mentions = comment_mentions + new_comment_mentions
-                    comment_mentions = [
-                        mention for mention in comment_mentions if UUID(mention) in set(project_members)
-                    ]
-
-            comment_mention_subscribers = extract_mentions_as_subscribers(
-                project_id=project_id, issue_id=issue_id, mentions=all_comment_mentions
-            )
-            """
-            We will not send subscription activity notification to the below mentioned user sets
-            - Those who have been newly mentioned in the issue description, we will send mention notification to them.
-            - When the activity is a comment_created and there exist a mention in the comment, 
-              then we have to send the "mention_in_comment" notification
-            - When the activity is a comment_updated and there exist a mention change, 
-              then also we have to send the "mention_in_comment" notification
-            """
-
-            # ---------------------------------------------------------------------------------------------------------
-            issue_subscribers = list(
-                IssueSubscriber.objects.filter(
-                    project_id=project_id,
-                    issue_id=issue_id,
-                    subscriber__in=Subquery(project_members),
+            mention_subscribers = []
+            comment_mention_subscribers = []
+            if not admin_only:
+                project_member_ids = {str(member) for member in project_members}
+                new_mentions = list(
+                    set(get_new_mentions(requested_instance=requested_data, current_instance=current_instance))
+                    & project_member_ids
                 )
-                .exclude(subscriber_id__in=list(new_mentions + comment_mentions + [actor_id]))
-                .values_list("subscriber", flat=True)
+                removed_mention = get_removed_mentions(
+                    requested_instance=requested_data, current_instance=current_instance
+                )
+                mention_subscribers = extract_mentions_as_subscribers(
+                    project_id=project_id, issue_id=issue_id, mentions=extract_mentions(issue_instance=requested_data)
+                )
+
+                all_comment_mentions = []
+                for activity in activities:
+                    if activity.get("issue_comment") is not None:
+                        new_value = activity.get("new_value")
+                        all_comment_mentions.extend(extract_comment_mentions(new_value))
+                        comment_mentions.extend(
+                            get_new_comment_mentions(new_value=new_value, old_value=activity.get("old_value"))
+                        )
+                comment_mentions = list(set(comment_mentions) & project_member_ids)
+                comment_mention_subscribers = extract_mentions_as_subscribers(
+                    project_id=project_id, issue_id=issue_id, mentions=all_comment_mentions
+                )
+
+                if subscriber and str(actor_id) in project_member_ids:
+                    subscription, _ = IssueSubscriber.objects.get_or_create(
+                        workspace_id=issue.workspace_id,
+                        project_id=project_id,
+                        issue_id=issue_id,
+                        subscriber_id=actor_id,
+                    )
+                    if subscription.is_workspace_admin_subscription:
+                        IssueSubscriber.objects.filter(pk=subscription.pk).update(is_workspace_admin_subscription=False)
+
+            admin_ids = workspace_admin_subscribers(issue, deleted=deleted) if activities else set()
+            # Mentions have their own notification, and users do not get inbox copies of their own changes.
+            excluded_ids = set(new_mentions + comment_mentions + [str(actor_id)])
+            if admin_only:
+                issue_subscribers = [(admin_id, True) for admin_id in admin_ids if str(admin_id) not in excluded_ids]
+            else:
+                issue_subscribers = (
+                    issue_subscriptions.filter(
+                        Q(is_workspace_admin_subscription=False) | Q(subscriber_id__in=admin_ids),
+                        subscriber_id__in=Subquery(project_members),
+                    )
+                    .exclude(subscriber_id__in=excluded_ids)
+                    .values_list("subscriber_id", "is_workspace_admin_subscription")
+                )
+
+            issue_assignees = set(
+                IssueAssignee.objects.filter(
+                    issue_id=issue_id,
+                    project_id=project_id,
+                    assignee__in=Subquery(project_members),
+                ).values_list("assignee", flat=True)
             )
 
-            issue = Issue.objects.filter(pk=issue_id).first()
-
-            if subscriber:
-                # add the user to issue subscriber
-                try:
-                    _ = IssueSubscriber.objects.get_or_create(
-                        project_id=project_id, issue_id=issue_id, subscriber_id=actor_id
-                    )
-                except Exception:
-                    pass
-
-            issue_assignees = IssueAssignee.objects.filter(
-                issue_id=issue_id,
-                project_id=project_id,
-                assignee__in=Subquery(project_members),
-            ).values_list("assignee", flat=True)
-
-            issue_subscribers = list(set(issue_subscribers) - {uuid.UUID(actor_id)})
-
-            for subscriber in issue_subscribers:
+            for subscriber, is_admin_subscription in issue_subscribers:
                 if issue.created_by_id and issue.created_by_id == subscriber:
                     sender = "in_app:issue_activities:created"
                 elif subscriber in issue_assignees and issue.created_by_id not in issue_assignees:
@@ -319,20 +361,25 @@ def notifications(
                 else:
                     sender = "in_app:issue_activities:subscribed"
 
-                preference = UserNotificationPreference.objects.get(user_id=subscriber)
+                preference = None
+                if not is_admin_subscription:
+                    preference = UserNotificationPreference.objects.filter(user_id=subscriber).first()
 
-                for issue_activity in issue_activities_created:
-                    # If activity done in blocking then blocked by email should not go
-                    if issue_activity.get("issue_detail").get("id") != issue_id:
+                for issue_activity in activities:
+                    activity_issue = issue_activity.get("issue") or (issue_activity.get("issue_detail") or {}).get("id")
+                    if activity_issue != issue_id:
                         continue
 
-                    # Do not send notification for description update
-                    if issue_activity.get("field") == "description":
+                    field = issue_activity.get("field")
+                    is_creation = type == "issue.activity.created" and field is None
+                    admin_activity = is_creation or field == "description"
+                    if admin_activity and subscriber not in admin_ids:
                         continue
 
-                    # Check if the value should be sent or not
                     send_email = False
-                    if issue_activity.get("field") == "state" and preference.state_change:
+                    if preference is None or admin_activity:
+                        pass
+                    elif issue_activity.get("field") == "state" and preference.state_change:
                         send_email = True
                     elif (
                         issue_activity.get("field") == "state"
@@ -380,13 +427,13 @@ def notifications(
                                     "name": str(issue.name),
                                     "identifier": str(issue.project.identifier),
                                     "sequence_id": issue.sequence_id,
-                                    "state_name": issue.state.name,
-                                    "state_group": issue.state.group,
+                                    "state_name": state_name,
+                                    "state_group": state_group,
                                 },
                                 "issue_activity": {
                                     "id": str(issue_activity.get("id")),
                                     "verb": str(issue_activity.get("verb")),
-                                    "field": str(issue_activity.get("field")),
+                                    "field": "issue" if is_creation else str(field),
                                     "actor": str(issue_activity.get("actor_id")),
                                     "new_value": str(issue_activity.get("new_value")),
                                     "old_value": str(issue_activity.get("old_value")),
@@ -423,8 +470,8 @@ def notifications(
                                         "project_id": str(issue.project.id),
                                         "workspace_slug": str(issue.project.workspace.slug),
                                         "sequence_id": issue.sequence_id,
-                                        "state_name": issue.state.name,
-                                        "state_group": issue.state.group,
+                                        "state_name": state_name,
+                                        "state_group": state_group,
                                     },
                                     "issue_activity": {
                                         "id": str(issue_activity.get("id")),
@@ -454,12 +501,14 @@ def notifications(
 
             # -------------------------------------------------------------------------------------------------------- #
 
-            # Add Mentioned as Issue Subscribers
-            IssueSubscriber.objects.bulk_create(
-                mention_subscribers + comment_mention_subscribers,
-                batch_size=100,
-                ignore_conflicts=True,
-            )
+            # Mentioning an admin also gives them the ordinary subscription they would otherwise get.
+            mention_subscriptions = mention_subscribers + comment_mention_subscribers
+            if mention_subscriptions:
+                issue_subscriptions.filter(
+                    subscriber_id__in=[subscription.subscriber_id for subscription in mention_subscriptions],
+                    is_workspace_admin_subscription=True,
+                ).update(is_workspace_admin_subscription=False)
+                IssueSubscriber.objects.bulk_create(mention_subscriptions, batch_size=100, ignore_conflicts=True)
 
             last_activity = IssueActivity.objects.filter(issue_id=issue_id).order_by("-created_at").first()
 
@@ -468,7 +517,7 @@ def notifications(
             for mention_id in comment_mentions:
                 if mention_id != actor_id:
                     preference = UserNotificationPreference.objects.get(user_id=mention_id)
-                    for issue_activity in issue_activities_created:
+                    for issue_activity in activities:
                         notification = create_mention_notification(
                             project=project,
                             issue=issue,
@@ -493,8 +542,8 @@ def notifications(
                                             "name": str(issue.name),
                                             "identifier": str(issue.project.identifier),
                                             "sequence_id": issue.sequence_id,
-                                            "state_name": issue.state.name,
-                                            "state_group": issue.state.group,
+                                            "state_name": state_name,
+                                            "state_group": state_group,
                                             "project_id": str(issue.project.id),
                                             "workspace_slug": str(issue.project.workspace.slug),
                                         },
@@ -546,8 +595,8 @@ def notifications(
                                         "name": str(issue.name),
                                         "identifier": str(issue.project.identifier),
                                         "sequence_id": issue.sequence_id,
-                                        "state_name": issue.state.name,
-                                        "state_group": issue.state.group,
+                                        "state_name": state_name,
+                                        "state_group": state_group,
                                         "project_id": str(issue.project.id),
                                         "workspace_slug": str(issue.project.workspace.slug),
                                     },
@@ -585,8 +634,8 @@ def notifications(
                                             "name": str(issue.name),
                                             "identifier": str(issue.project.identifier),
                                             "sequence_id": issue.sequence_id,
-                                            "state_name": issue.state.name,
-                                            "state_group": issue.state.group,
+                                            "state_name": state_name,
+                                            "state_group": state_group,
                                         },
                                         "issue_activity": {
                                             "id": str(last_activity.id),
@@ -611,7 +660,7 @@ def notifications(
                                 )
                             )
                     else:
-                        for issue_activity in issue_activities_created:
+                        for issue_activity in activities:
                             notification = create_mention_notification(
                                 project=project,
                                 issue=issue,
@@ -634,8 +683,8 @@ def notifications(
                                                 "name": str(issue.name),
                                                 "identifier": str(issue.project.identifier),
                                                 "sequence_id": issue.sequence_id,
-                                                "state_name": issue.state.name,
-                                                "state_group": issue.state.group,
+                                                "state_name": state_name,
+                                                "state_group": state_group,
                                             },
                                             "issue_activity": {
                                                 "id": str(issue_activity.get("id")),
@@ -661,13 +710,13 @@ def notifications(
                                 )
                             bulk_notifications.append(notification)
 
-            # save new mentions for the particular issue and remove the mentions that has been deleted from the description # noqa: E501
-            update_mentions_for_issue(
-                issue=issue,
-                project=project,
-                new_mentions=new_mentions,
-                removed_mention=removed_mention,
-            )
+            if not admin_only:
+                update_mentions_for_issue(
+                    issue=issue,
+                    project=project,
+                    new_mentions=new_mentions,
+                    removed_mention=removed_mention,
+                )
             # Bulk create notifications
             created_notifications = Notification.objects.bulk_create(bulk_notifications, batch_size=100)
             EmailNotificationLog.objects.bulk_create(bulk_email_logs, batch_size=100, ignore_conflicts=True)
@@ -680,6 +729,6 @@ def notifications(
                 project=project,
                 issue_id=issue_id,
                 event_type=type,
-                activity_ids=[activity["id"] for activity in (issue_activities_created or [])],
+                activity_ids=[activity["id"] for activity in activities],
                 notification_ids=[str(notification.id) for notification in created_notifications],
             )
