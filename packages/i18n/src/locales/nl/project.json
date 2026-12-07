@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "Cyclus aangemaakt.",
+    "schedule": {
+      "forever": "Onbeperkt",
+      "date_range_required": "Kies een begin- en einddatum voor de eerste cyclus.",
+      "cooldown_whole_days": "Voer het aantal dagen in als een geheel getal van nul of hoger."
+    },
     "add_cycle": "Cyclus toevoegen",
     "more_details": "Meer details",
     "cycle": "Cyclus",

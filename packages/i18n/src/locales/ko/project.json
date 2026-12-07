@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "사이클을 만들었습니다.",
+    "schedule": {
+      "forever": "무기한",
+      "date_range_required": "첫 번째 사이클의 시작일과 종료일을 선택하세요.",
+      "cooldown_whole_days": "일수는 0 이상의 정수로 입력하세요."
+    },
     "add_cycle": "주기 추가",
     "more_details": "자세히 보기",
     "cycle": "주기",

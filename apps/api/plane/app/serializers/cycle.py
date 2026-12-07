@@ -9,10 +9,13 @@ from rest_framework import serializers
 from .base import BaseSerializer
 from .issue import IssueStateSerializer
 from plane.db.models import Cycle, CycleIssue, CycleUserProperties
+from plane.utils.cycle_schedule import CycleScheduleOptions, ScheduledCycleWrites
 from plane.utils.timezone_converter import convert_to_utc
 
 
-class CycleWriteSerializer(BaseSerializer):
+class CycleWriteSerializer(ScheduledCycleWrites, BaseSerializer):
+    schedule = CycleScheduleOptions(write_only=True, required=False)
+
     def validate(self, data):
         if (
             data.get("start_date", None) is not None
@@ -20,12 +23,8 @@ class CycleWriteSerializer(BaseSerializer):
             and data.get("start_date", None) > data.get("end_date", None)
         ):
             raise serializers.ValidationError("Start date cannot exceed end date")
-        if data.get("start_date", None) is not None and data.get("end_date", None) is not None:
-            project_id = (
-                self.initial_data.get("project_id", None)
-                or (self.instance and self.instance.project_id)
-                or self.context.get("project_id", None)
-            )
+        if "schedule" not in data and data.get("start_date") is not None and data.get("end_date") is not None:
+            project_id = self.context.get("project_id") or (self.instance and self.instance.project_id)
             data["start_date"] = convert_to_utc(
                 date=str(data.get("start_date").date()),
                 project_id=project_id,

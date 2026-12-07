@@ -5,7 +5,7 @@
  */
 
 import { differenceInDays, format, formatDistanceToNow, isAfter, isEqual, isValid, parseISO } from "date-fns";
-import { isNumber } from "lodash-es";
+import { isNumber, isString } from "lodash-es";
 
 // Format Date Helpers
 /**
@@ -284,7 +284,7 @@ export const getDate = (date: string | Date | undefined | null): Date | undefine
   try {
     if (!date || date === "") return;
 
-    if (typeof date !== "string" && !(date instanceof String)) return date;
+    if (!isString(date)) return date;
 
     const [yearString, monthString, dayString] = date.substring(0, 10).split("-");
     const year = parseInt(yearString);
@@ -400,7 +400,7 @@ export const generateDateArray = (startDate: string | Date, endDate: string | Da
   const dateArray = [];
 
   // Use a while loop to generate dates between the range
-  while (start <= end) {
+  while (start.getTime() <= end.getTime()) {
     // Push the current date (converted to ISO string for consistency)
     dateArray.push({
       date: new Date(start).toISOString().split("T")[0],
@@ -593,3 +593,10 @@ export const formatDuration = (seconds: number | undefined | null): string => {
  */
 export const isValidDate = (date: unknown): date is string | Date =>
   (typeof date === "string" || typeof date === "object") && date !== null && !isNaN(Date.parse(date as string));
+
+// `date`'s calendar day in `timeZone` (browser zone if unset), as a local-midnight Date (what the calendar compares against).
+export const getDayInTimezone = (date: Date, timeZone: string | undefined) => {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+  return new Date(part("year"), part("month") - 1, part("day"));
+};

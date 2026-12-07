@@ -8,6 +8,7 @@
 import { API_BASE_URL } from "@plane/constants";
 import type {
   CycleDateCheckData,
+  TCycleCreatePayload,
   ICycle,
   TIssuesResponse,
   IWorkspaceActiveCyclesResponse,
@@ -86,7 +87,7 @@ export class CycleService extends APIService {
       });
   }
 
-  async createCycle(workspaceSlug: string, projectId: string, data: any): Promise<ICycle> {
+  async createCycle(workspaceSlug: string, projectId: string, data: TCycleCreatePayload): Promise<ICycle> {
     return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/cycles/`, data)
       .then((response) => response?.data)
       .catch((error) => {
@@ -150,7 +151,11 @@ export class CycleService extends APIService {
       });
   }
 
-  async cycleDateCheck(workspaceSlug: string, projectId: string, data: CycleDateCheckData): Promise<any> {
+  async cycleDateCheck(
+    workspaceSlug: string,
+    projectId: string,
+    data: CycleDateCheckData
+  ): Promise<{ status: boolean }> {
     return this.post(`/api/workspaces/${workspaceSlug}/projects/${projectId}/cycles/date-check/`, data)
       .then((response) => response?.data)
       .catch((error) => {

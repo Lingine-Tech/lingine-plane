@@ -45,6 +45,11 @@ export type TNotificationContentMap = {
 
 // Base notification content map for core fields
 export const BASE_NOTIFICATION_CONTENT_MAP: TNotificationContentMap = {
+  issue: ({ verb }) => ({
+    action: verb === "deleted" ? "deleted the work item" : "created the work item",
+    value: null,
+    showConnector: false,
+  }),
   duplicate: ({ verb }) => ({
     action:
       verb === "created"
@@ -211,7 +216,7 @@ export function NotificationContent({
     <>
       {renderTriggerName()}
       <span className="text-tertiary">{renderAction()} </span>
-      {verb !== "deleted" && (
+      {verb !== "deleted" && notificationField !== "issue" && (
         <>
           {showConnector && <span className="text-tertiary">to </span>}
           <span className={cn("text-primary", emphasisClassName)}>{renderValue()}</span>

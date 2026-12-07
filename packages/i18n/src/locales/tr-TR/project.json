@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "Döngü oluşturuldu.",
+    "schedule": {
+      "forever": "Süresiz",
+      "date_range_required": "İlk döngünün başlangıç ve bitiş tarihlerini seçin.",
+      "cooldown_whole_days": "Gün sayısını sıfır veya daha büyük bir tam sayı olarak girin."
+    },
     "add_cycle": "Döngü ekle",
     "more_details": "Daha fazla detay",
     "cycle": "Döngü",

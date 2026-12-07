@@ -45,6 +45,10 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 
 app.conf.beat_schedule = {
     # Intra day recurring jobs
+    "process-cycle-schedules": {
+        "task": "plane.bgtasks.cycle_schedule_task.process_cycle_schedules",
+        "schedule": crontab(minute="*"),
+    },
     "check-every-five-minutes-to-send-email-notifications": {
         "task": "plane.bgtasks.email_notification_task.stack_email_notification",
         "schedule": crontab(minute="*/5"),  # Every 5 minutes

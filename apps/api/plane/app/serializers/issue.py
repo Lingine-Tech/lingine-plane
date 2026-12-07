@@ -988,7 +988,7 @@ class IssuePublicSerializer(BaseSerializer):
 class IssueSubscriberSerializer(BaseSerializer):
     class Meta:
         model = IssueSubscriber
-        fields = "__all__"
+        exclude = ["is_workspace_admin_subscription"]
         read_only_fields = ["workspace", "project", "issue"]
 
 

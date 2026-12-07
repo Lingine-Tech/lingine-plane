@@ -23,7 +23,7 @@ from plane.app.serializers import (
     WorkSpaceMemberSerializer,
 )
 from plane.app.views.base import BaseAPIView
-from plane.db.models import DraftIssue, FeishuUserBinding, Project, ProjectMember, WorkspaceMember
+from plane.db.models import DraftIssue, FeishuUserBinding, IssueSubscriber, Project, ProjectMember, WorkspaceMember
 from plane.utils.cache import invalidate_cache
 
 from .. import BaseViewSet
@@ -145,6 +145,12 @@ class WorkSpaceMemberViewSet(BaseViewSet):
             workspace_member.role = role
             # Write only these columns so a concurrent removal or view_props save isn't reverted.
             workspace_member.save(update_fields=["role", "updated_at", "updated_by"])
+            if role != ROLE.ADMIN.value:
+                IssueSubscriber.objects.filter(
+                    workspace_id=workspace_member.workspace_id,
+                    subscriber_id=workspace_member.member_id,
+                    is_workspace_admin_subscription=True,
+                ).delete()
 
         return Response(WorkSpaceMemberSerializer(workspace_member).data, status=status.HTTP_200_OK)
 

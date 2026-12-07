@@ -7,6 +7,12 @@
     }
   },
   "project_cycles": {
+    "created": "Zyklus erstellt.",
+    "schedule": {
+      "forever": "Unbegrenzt",
+      "date_range_required": "Wählen Sie ein Start- und Enddatum für den ersten Zyklus.",
+      "cooldown_whole_days": "Geben Sie die Anzahl der Tage als ganze Zahl größer oder gleich null ein."
+    },
     "add_cycle": "Zyklus hinzufügen",
     "more_details": "Weitere Details",
     "cycle": "Zyklus",

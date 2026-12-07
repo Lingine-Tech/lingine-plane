@@ -4,6 +4,7 @@
 
 # Python imports
 import json
+from functools import partial
 
 # Django imports
 from django.db.models import (
@@ -15,7 +16,7 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db import models
+from django.db import models, transaction
 from django.db.models.functions import Cast, Concat
 from django.utils import timezone
 
@@ -39,6 +40,8 @@ def transfer_cycle_issues(
     new_cycle_id,
     request,
     user_id,
+    *,
+    scheduled_catchup=False,
 ):
     """
     Transfer incomplete issues from one cycle to another and create progress snapshot.
@@ -58,7 +61,9 @@ def transfer_cycle_issues(
     new_cycle = Cycle.objects.filter(workspace__slug=slug, project_id=project_id, pk=new_cycle_id).first()
 
     # Check if new cycle is already completed
-    if new_cycle.end_date is not None and new_cycle.end_date < timezone.now():
+    if new_cycle is None:
+        return {"success": False, "error": "Target cycle not found"}
+    if not scheduled_catchup and new_cycle.end_date is not None and new_cycle.end_date < timezone.now():
         return {
             "success": False,
             "error": "The cycle where the issues are transferred is already completed",
@@ -437,6 +442,7 @@ def transfer_cycle_issues(
         project_id=project_id,
         workspace__slug=slug,
         issue__archived_at__isnull=True,
+        issue__deleted_at__isnull=True,
         issue__is_draft=False,
         issue__state__group__in=["backlog", "unstarted", "started"],
     )
@@ -457,22 +463,22 @@ def transfer_cycle_issues(
     # Bulk update cycle issues
     cycle_issues = CycleIssue.objects.bulk_update(updated_cycles, ["cycle_id"], batch_size=100)
 
-    # Capture Issue Activity
-    issue_activity.delay(
-        type="cycle.activity.created",
-        requested_data=json.dumps({"cycles_list": []}),
-        actor_id=str(user_id),
-        issue_id=None,
-        project_id=str(project_id),
-        current_instance=json.dumps(
-            {
-                "updated_cycle_issues": update_cycle_issue_activity,
-                "created_cycle_issues": [],
-            }
-        ),
-        epoch=int(timezone.now().timestamp()),
-        notification=True,
-        origin=base_host(request=request, is_app=True),
+    # Workers must see the committed assignments and progress snapshot.
+    transaction.on_commit(
+        partial(
+            issue_activity.delay,
+            type="cycle.activity.created",
+            requested_data=json.dumps({"cycles_list": []}),
+            actor_id=str(user_id),
+            issue_id=None,
+            project_id=str(project_id),
+            current_instance=json.dumps(
+                {"updated_cycle_issues": update_cycle_issue_activity, "created_cycle_issues": []}
+            ),
+            epoch=int(timezone.now().timestamp()),
+            notification=True,
+            origin=base_host(request=request, is_app=True),
+        )
     )
 
     return {"success": True}

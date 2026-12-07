@@ -43,6 +43,7 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
   const workspace = getWorkspaceBySlug(workspaceSlug);
 
   const notificationField = notification?.data?.issue_activity.field || undefined;
+  const isDeletedIssue = notificationField === "issue" && notification?.data?.issue_activity.verb === "deleted";
   const notificationTriggeredBy = notification.triggered_by_details || undefined;
 
   const handleNotificationIssuePeekOverview = async () => {
@@ -59,7 +60,7 @@ export const NotificationItem = observer(function NotificationItem(props: TNotif
         }
       }
 
-      if (notification?.is_inbox_issue === false) {
+      if (!isDeletedIssue && notification?.is_inbox_issue === false) {
         if (!getIsIssuePeeked(issueId)) {
           setPeekIssue({ workspaceSlug, projectId, issueId });
         }

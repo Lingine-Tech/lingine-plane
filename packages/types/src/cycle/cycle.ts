@@ -113,6 +113,16 @@ export interface ICycle extends TProgressSnapshot {
   version: number;
 }
 
+export type TCycleSchedule = {
+  cooldown_days: number;
+  future_cycles: 1 | 2 | 3 | null;
+  auto_rollover: boolean;
+};
+
+export type TCycleCreatePayload = Pick<ICycle, "name" | "description" | "start_date" | "end_date" | "project_id"> & {
+  schedule?: TCycleSchedule;
+};
+
 export interface CycleIssueResponse {
   id: string;
   issue_detail: TIssue;

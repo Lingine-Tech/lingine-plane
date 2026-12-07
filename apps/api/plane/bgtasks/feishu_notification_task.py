@@ -48,6 +48,7 @@ def enqueue_feishu_issue_notifications(*, project, issue_id, event_type, activit
             created=created,
             activity_ids=activity_ids,
             notification_ids=notification_ids or [],
+            **({"deleted": True} if event_type == "issue.activity.deleted" else {}),
         ),
         robust=True,
     )
@@ -106,17 +107,19 @@ def send_feishu_issue_notifications(
     created: bool,
     activity_ids: list[str],
     notification_ids: list[str] | None = None,
+    deleted: bool = False,
 ) -> None:
     if not all((settings.FEISHU_APP_ID, settings.FEISHU_APP_SECRET, settings.FEISHU_WORKSPACE_SLUG)):
         return
 
     issue = (
-        Issue.objects.filter(
+        Issue.all_objects.filter(
             pk=issue_id,
             project_id=project_id,
             workspace__slug=settings.FEISHU_WORKSPACE_SLUG,
             workspace__deleted_at__isnull=True,
             project__deleted_at__isnull=True,
+            deleted_at__isnull=not deleted,
             is_draft=False,
         )
         .select_related("workspace", "project")
@@ -186,11 +189,17 @@ def send_feishu_issue_notifications(
 
     identifier = f"{issue.project.identifier}-{issue.sequence_id}"
     base_url = settings.APP_BASE_URL or settings.WEB_URL
-    issue_url = f"{base_url.rstrip('/')}/{issue.workspace.slug}/browse/{identifier}" if base_url else None
+    issue_url = None
+    if base_url and not deleted:
+        issue_url = f"{base_url.rstrip('/')}/{issue.workspace.slug}/browse/{identifier}"
     retry_needed = False
     for binding in bindings:
         recipient = binding.user_id
-        heading = "有新任务分配给您" if recipient in assigned else "工作项有更新"
+        heading = "工作项有更新"
+        if deleted:
+            heading = "工作项已删除"
+        elif recipient in assigned:
+            heading = "有新任务分配给您"
         lines = list(changes) if recipient in assignee_updates else []
         for notification in inbox.get(recipient, []):
             activity_id = ((notification.data or {}).get("issue_activity") or {}).get("id")
