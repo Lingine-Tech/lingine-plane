@@ -15,9 +15,11 @@ import { EIssueLayoutTypes } from "@plane/types";
 import { MultipleSelectGroup } from "@/components/core/multiple-select";
 import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
 // hooks
+import { useIssues } from "@/hooks/store/use-issues";
 import { useProject } from "@/hooks/store/use-project";
 import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 // local imports
+import { getIssueHierarchy } from "../issue-hierarchy";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { QuickAddIssueRoot, SpreadsheetAddIssueButton } from "../quick-add";
 import { SpreadsheetTable } from "./spreadsheet-table";
@@ -64,6 +66,7 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
   const portalRef = useRef<HTMLDivElement | null>(null);
   // store hooks
   const { currentProjectDetails } = useProject();
+  const { issueMap } = useIssues();
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
 
@@ -78,13 +81,15 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
       });
 
   if (!issueIds || issueIds.length === 0) return <></>;
+  const hierarchy = getIssueHierarchy(issueIds, issueMap, isEpic);
+
   return (
     <div className="relative flex h-full w-full flex-col overflow-x-hidden bg-layer-1 whitespace-nowrap text-secondary">
       <div ref={portalRef} className="spreadsheet-menu-portal" />
       <MultipleSelectGroup
         containerRef={containerRef}
         entities={{
-          [SPREADSHEET_SELECT_GROUP]: issueIds,
+          [SPREADSHEET_SELECT_GROUP]: hierarchy.getOrderedIds(issueIds),
         }}
         disabled={!isBulkOperationsEnabled || isEpic}
       >
@@ -96,7 +101,8 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
                 displayFilters={displayFilters}
                 handleDisplayFilterUpdate={handleDisplayFilterUpdate}
                 handleDisplayPropertiesUpdate={handleDisplayPropertiesUpdate}
-                issueIds={issueIds}
+                issueIds={hierarchy.getRootIds(issueIds)}
+                hierarchy={hierarchy}
                 isEstimateEnabled={isEstimateEnabled}
                 portalElement={portalRef}
                 quickActions={quickActions}

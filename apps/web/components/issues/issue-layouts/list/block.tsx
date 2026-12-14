@@ -32,6 +32,7 @@ import { useExpandedSubIssues } from "@/hooks/use-expanded-sub-issues";
 import { useListRowPropertiesBudget } from "@/hooks/use-list-row-properties-budget";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
+import { MAX_NESTING_LEVEL } from "../issue-hierarchy";
 import { calculateIdentifierWidth } from "../utils";
 import type { TRenderQuickActions } from "./list-view-types";
 
@@ -46,6 +47,7 @@ interface IssueBlockProps {
   nestingLevel: number;
   spacingLeft?: number;
   isExpanded: boolean;
+  loadedChildCount: number;
   setExpanded: Dispatch<SetStateAction<boolean>>;
   selectionHelpers: TSelectionHelper;
   isCurrentBlockDragging: boolean;
@@ -66,6 +68,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
     nestingLevel,
     spacingLeft = 14,
     isExpanded,
+    loadedChildCount,
     setExpanded,
     selectionHelpers,
     isCurrentBlockDragging,
@@ -101,8 +104,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
 
   // derived values
   const issue = issuesMap[issueId];
-  const subIssuesCount = issue?.sub_issues_count ?? 0;
-  useExpandedSubIssues(workspaceSlug, issue, isExpanded, serviceType);
+  const hasSubIssues = useExpandedSubIssues(workspaceSlug, issue, isExpanded, loadedChildCount, serviceType);
   const canEditIssueProperties = canEditProperties(issue?.project_id ?? undefined);
   const isDraggingAllowed = canDrag && canEditIssueProperties;
 
@@ -146,7 +148,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
   const handleToggleExpand = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     e.preventDefault();
-    if (nestingLevel >= 3) {
+    if (nestingLevel >= MAX_NESTING_LEVEL) {
       handleIssuePeekOverview(issue);
     } else {
       setExpanded((expanded) => !expanded);
@@ -248,7 +250,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
 
               {/* sub-issues chevron */}
               <div className="grid size-4 flex-shrink-0 place-items-center">
-                {subIssuesCount > 0 && !isEpic && (
+                {hasSubIssues && !isEpic && (
                   <button
                     type="button"
                     className="grid size-4 place-items-center rounded-xs text-placeholder hover:text-tertiary"
