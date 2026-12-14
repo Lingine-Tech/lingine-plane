@@ -35,6 +35,7 @@ import { useIssuesStore } from "@/hooks/use-issue-layout-store";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 // local imports
 import { GroupDragOverlay } from "../group-drag-overlay";
+import type { IssueHierarchy } from "../issue-hierarchy";
 import { ListQuickAddIssueButton, QuickAddIssueRoot } from "../quick-add";
 import type { GroupDropLocation } from "../utils";
 import {
@@ -49,6 +50,8 @@ import type { TRenderQuickActions } from "./list-view-types";
 
 interface Props {
   groupIssueIds: string[] | undefined;
+  displayedIssueCount: number;
+  hierarchy: IssueHierarchy;
   group: IGroupByColumn;
   issuesMap: TIssueMap;
   group_by: TIssueGroupByOptions | null;
@@ -76,6 +79,8 @@ interface Props {
 export const ListGroup = observer(function ListGroup(props: Props) {
   const {
     groupIssueIds = [],
+    displayedIssueCount,
+    hierarchy,
     group,
     issuesMap,
     group_by,
@@ -117,16 +122,15 @@ export const ListGroup = observer(function ListGroup(props: Props) {
     useWorkFlowFDragNDrop(group_by);
   const isWorkflowIssueCreationDisabled = getIsWorkflowWorkItemCreationDisabled(group.id);
 
-  const groupIssueCount = getGroupIssueCount(group.id, undefined, false) ?? 0;
+  // Only move loaded matches between groups. Pagination still uses the server's count.
+  const totalCount = getGroupIssueCount(group.id, undefined, false) ?? 0;
+  const groupIssueCount = displayedIssueCount + Math.max(0, totalCount - groupIssueIds.length);
   const nextPageResults = getPaginationData(group.id, undefined)?.nextPageResults;
   const isPaginating = !!getIssueLoader(group.id);
 
   useIntersectionObserver(containerRef, isPaginating ? null : intersectionElement, loadMoreIssues, `100% 0% 100% 0%`);
 
-  const shouldLoadMore =
-    nextPageResults === undefined && groupIssueCount !== undefined && groupIssueIds
-      ? groupIssueIds.length < groupIssueCount
-      : !!nextPageResults;
+  const shouldLoadMore = nextPageResults ?? groupIssueIds.length < totalCount;
 
   const loadMore = isPaginating ? (
     <ListLoaderItemRow />
@@ -300,7 +304,8 @@ export const ListGroup = observer(function ListGroup(props: Props) {
           />
           {groupIssueIds && (
             <IssueBlocksList
-              issueIds={groupIssueIds}
+              issueIds={hierarchy.getRootIds(groupIssueIds)}
+              hierarchy={hierarchy}
               groupId={group.id}
               issuesMap={issuesMap}
               updateIssue={updateIssue}

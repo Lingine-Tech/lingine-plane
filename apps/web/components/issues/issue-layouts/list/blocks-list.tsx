@@ -6,15 +6,17 @@
 
 import type { MutableRefObject } from "react";
 // components
-import type { TIssue, IIssueDisplayProperties, TIssueMap, TGroupedIssues } from "@plane/types";
+import type { TIssue, IIssueDisplayProperties, TIssueMap } from "@plane/types";
 // hooks
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 // types
+import type { IssueHierarchy } from "../issue-hierarchy";
 import { IssueBlockRoot } from "./block-root";
 import type { TRenderQuickActions } from "./list-view-types";
 
 interface Props {
-  issueIds: TGroupedIssues | any;
+  issueIds: string[];
+  hierarchy: IssueHierarchy;
   issuesMap: TIssueMap;
   groupId: string;
   canEditProperties: (projectId: string | undefined) => boolean;
@@ -31,6 +33,7 @@ interface Props {
 export function IssueBlocksList(props: Props) {
   const {
     issueIds,
+    hierarchy,
     issuesMap,
     groupId,
     updateIssue,
@@ -52,6 +55,7 @@ export function IssueBlocksList(props: Props) {
           <IssueBlockRoot
             key={issueId}
             issueId={issueId}
+            hierarchy={hierarchy}
             issuesMap={issuesMap}
             updateIssue={updateIssue}
             quickActions={quickActions}

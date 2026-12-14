@@ -12,17 +12,19 @@ export function useExpandedSubIssues(
   workspaceSlug: string | undefined,
   issue: TIssue | undefined,
   expanded: boolean,
+  loadedChildCount: number,
   serviceType: TIssueServiceType
 ) {
   const { subIssues } = useIssueDetail(serviceType);
   const projectId = issue?.project_id;
   const issueId = issue?.id;
+  const childCount = issue?.sub_issues_count ?? 0;
   const key =
     expanded &&
     workspaceSlug &&
     projectId &&
     issueId &&
-    (issue?.sub_issues_count ?? 0) > 0 &&
+    childCount > loadedChildCount &&
     !subIssues.subIssuesByIssueId(issueId)
       ? (["expanded-sub-issues", serviceType, workspaceSlug, projectId, issueId] as const)
       : null;
@@ -30,4 +32,6 @@ export function useExpandedSubIssues(
   useSWR(key, ([, , slug, parentProjectId, parentId]) => subIssues.fetchSubIssues(slug, parentProjectId, parentId), {
     revalidateOnFocus: false,
   });
+
+  return childCount > 0 || loadedChildCount > 0;
 }

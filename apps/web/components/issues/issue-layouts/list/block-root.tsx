@@ -24,12 +24,15 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // types
+import type { IssueHierarchy } from "../issue-hierarchy";
+import { MAX_NESTING_LEVEL } from "../issue-hierarchy";
 import { HIGHLIGHT_CLASS, getIssueBlockId, isIssueNew } from "../utils";
 import { IssueBlock } from "./block";
 import type { TRenderQuickActions } from "./list-view-types";
 
 type Props = {
   issueId: string;
+  hierarchy: IssueHierarchy;
   issuesMap: TIssueMap;
   updateIssue: ((projectId: string | null, issueId: string, data: Partial<TIssue>) => Promise<void>) | undefined;
   quickActions: TRenderQuickActions;
@@ -51,6 +54,7 @@ type Props = {
 export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
   const {
     issueId,
+    hierarchy,
     issuesMap,
     groupId,
     updateIssue,
@@ -69,7 +73,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
     isEpic = false,
   } = props;
   // states
-  const [isExpanded, setExpanded] = useState(nestingLevel < 3 && !isEpic);
+  const [isExpanded, setExpanded] = useState(nestingLevel < MAX_NESTING_LEVEL && !isEpic);
   const [instruction, setInstruction] = useState<"DRAG_OVER" | "DRAG_BELOW" | undefined>(undefined);
   const [isCurrentBlockDragging, setIsCurrentBlockDragging] = useState(false);
   // ref
@@ -129,14 +133,14 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
 
   if (!issueId || !issuesMap[issueId]?.created_at) return null;
 
-  const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
+  const subIssues = hierarchy.getChildIds(issueId, subIssuesStore.subIssuesByIssueId(issueId));
   return (
     <div className="relative" ref={issueBlockRef} id={getIssueBlockId(issueId, groupId)}>
       <DropIndicator classNames={"absolute top-0 z-[2]"} isVisible={instruction === "DRAG_OVER"} />
       <RenderIfVisible
         key={`${issueId}`}
         root={containerRef}
-        classNames={`relative ${isLastChild && (!isExpanded || !subIssues?.length) ? "" : "border-b border-b-subtle"}`}
+        classNames={`relative ${isLastChild && (!isExpanded || !subIssues.length) ? "" : "border-b border-b-subtle"}`}
         verticalOffset={100}
         defaultValue={shouldRenderByDefault || (issuesMap[issueId] ? isIssueNew(issuesMap[issueId]) : false)}
         placeholderChildren={<ListLoaderItemRow shouldAnimate={false} renderForPlaceHolder defaultPropertyCount={4} />}
@@ -151,6 +155,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
           canEditProperties={canEditProperties}
           displayProperties={displayProperties}
           isExpanded={isExpanded}
+          loadedChildCount={subIssues.length}
           setExpanded={setExpanded}
           nestingLevel={nestingLevel}
           spacingLeft={spacingLeft}
@@ -164,10 +169,11 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
 
       {isExpanded &&
         !isEpic &&
-        subIssues?.map((subIssueId) => (
+        subIssues.map((subIssueId) => (
           <IssueBlockRoot
             key={`${subIssueId}`}
             issueId={subIssueId}
+            hierarchy={hierarchy}
             issuesMap={issuesMap}
             updateIssue={updateIssue}
             quickActions={quickActions}

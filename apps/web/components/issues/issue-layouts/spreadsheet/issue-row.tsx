@@ -32,11 +32,14 @@ import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-red
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // local components
+import type { IssueHierarchy } from "../issue-hierarchy";
+import { MAX_NESTING_LEVEL } from "../issue-hierarchy";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { isIssueNew } from "../utils";
 import { IssueColumn } from "./issue-column";
 
 interface Props {
+  hierarchy: IssueHierarchy;
   displayProperties: IIssueDisplayProperties;
   isEstimateEnabled: boolean;
   quickActions: TRenderQuickActions;
@@ -56,6 +59,7 @@ interface Props {
 
 export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: Props) {
   const {
+    hierarchy,
     displayProperties,
     issueId,
     isEstimateEnabled,
@@ -73,14 +77,14 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
     isEpic = false,
   } = props;
   // states
-  const [isExpanded, setExpanded] = useState(nestingLevel < 3 && !isEpic);
+  const [isExpanded, setExpanded] = useState(nestingLevel < MAX_NESTING_LEVEL && !isEpic);
   // store hooks
   const { subIssues: subIssuesStore } = useIssueDetail(isEpic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES);
   const { issueMap } = useIssues();
 
   // derived values
   const issue = issueMap[issueId];
-  const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
+  const subIssues = hierarchy.getChildIds(issueId, subIssuesStore.subIssuesByIssueId(issueId));
   const isIssueSelected = selectionHelpers.getIsEntitySelected(issueId);
   const isIssueActive = selectionHelpers.getIsEntityActive(issueId);
 
@@ -119,6 +123,7 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
           portalElement={portalElement}
           isScrolled={isScrolled}
           isExpanded={isExpanded}
+          loadedChildCount={subIssues.length}
           setExpanded={setExpanded}
           spreadsheetColumnsList={spreadsheetColumnsList}
           selectionHelpers={selectionHelpers}
@@ -128,10 +133,11 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
 
       {isExpanded &&
         !isEpic &&
-        subIssues?.map((subIssueId: string) => (
+        subIssues.map((subIssueId) => (
           <SpreadsheetIssueRow
             key={subIssueId}
             issueId={subIssueId}
+            hierarchy={hierarchy}
             displayProperties={displayProperties}
             quickActions={quickActions}
             canEditProperties={canEditProperties}
@@ -151,6 +157,7 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
 });
 
 interface IssueRowDetailsProps {
+  loadedChildCount: number;
   displayProperties: IIssueDisplayProperties;
   isEstimateEnabled: boolean;
   quickActions: TRenderQuickActions;
@@ -170,6 +177,7 @@ interface IssueRowDetailsProps {
 
 const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetailsProps) {
   const {
+    loadedChildCount,
     displayProperties,
     issueId,
     isEstimateEnabled,
@@ -207,7 +215,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
   const { issue } = useIssueDetail();
 
   const issueDetail = issue.getIssueById(issueId);
-  useExpandedSubIssues(workspaceSlug, issueDetail, isExpanded, serviceType);
+  const hasSubIssues = useExpandedSubIssues(workspaceSlug, issueDetail, isExpanded, loadedChildCount, serviceType);
 
   const subIssueIndentation = `${spacingLeft}px`;
 
@@ -233,7 +241,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
   const handleToggleExpand = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     e.preventDefault();
-    if (nestingLevel >= 3) {
+    if (nestingLevel >= MAX_NESTING_LEVEL) {
       handleIssuePeekOverview(issueDetail);
     } else {
       setExpanded((expanded) => !expanded);
@@ -241,7 +249,6 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
   };
 
   const disableUserActions = !canEditProperties(issueDetail.project_id ?? undefined);
-  const subIssuesCount = issueDetail?.sub_issues_count ?? 0;
   const isIssueSelected = selectionHelpers.getIsEntitySelected(issueDetail.id);
   const projectIdentifier = getProjectIdentifierById(issueDetail.project_id);
 
@@ -335,7 +342,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
 
               {/* sub-issues chevron */}
               <div className="grid size-4 place-items-center">
-                {subIssuesCount > 0 && !isEpic && (
+                {hasSubIssues && !isEpic && (
                   <button
                     type="button"
                     className="grid size-4 place-items-center rounded-xs text-placeholder hover:text-tertiary"

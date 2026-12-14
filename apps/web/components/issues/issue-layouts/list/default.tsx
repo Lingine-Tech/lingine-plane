@@ -8,8 +8,6 @@ import { useEffect, useRef } from "react";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import { observer } from "mobx-react";
-// plane constants
-import { ALL_ISSUES } from "@plane/constants";
 // types
 import type {
   GroupByColumnTypes,
@@ -31,6 +29,7 @@ import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
 // plane web hooks
 import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 // utils
+import { getIssueHierarchy } from "../issue-hierarchy";
 import type { GroupDropLocation } from "../utils";
 import { getGroupByColumns, isWorkspaceLevel, isSubGrouped } from "../utils";
 import { ListGroup } from "./list-group";
@@ -111,23 +110,14 @@ export const List = observer(function List(props: IList) {
 
   const getGroupIndex = (groupId: string | undefined) => groups.findIndex(({ id }) => id === groupId);
 
-  const is_list = group_by === null ? true : false;
+  const results = isSubGrouped(groupedIssueIds) ? {} : groupedIssueIds;
+  const hierarchy = getIssueHierarchy(
+    groups.flatMap(({ id }) => results[id] ?? []),
+    issuesMap,
+    isEpic
+  );
+  const entities = Object.fromEntries(groups.map(({ id }) => [id, hierarchy.getOrderedIds(results[id] ?? [])]));
 
-  // create groupIds array and entities object for bulk ops
-  const groupIds = groups.map((g) => g.id);
-  const orderedGroups: Record<string, string[]> = {};
-  groupIds.forEach((gID) => {
-    orderedGroups[gID] = [];
-  });
-  let entities: Record<string, string[]> = {};
-
-  if (is_list) {
-    entities = Object.assign(orderedGroups, { [groupIds[0]]: groupedIssueIds[ALL_ISSUES] ?? [] });
-  } else if (!isSubGrouped(groupedIssueIds)) {
-    entities = Object.assign(orderedGroups, { ...groupedIssueIds });
-  } else {
-    entities = orderedGroups;
-  }
   return (
     <div className="relative flex size-full flex-col">
       {groups && (
@@ -145,7 +135,9 @@ export const List = observer(function List(props: IList) {
                 {groups.map((group: IGroupByColumn) => (
                   <ListGroup
                     key={group.id}
-                    groupIssueIds={groupedIssueIds?.[group.id]}
+                    groupIssueIds={results[group.id]}
+                    displayedIssueCount={entities[group.id].length}
+                    hierarchy={hierarchy}
                     issuesMap={issuesMap}
                     group_by={group_by}
                     group={group}
