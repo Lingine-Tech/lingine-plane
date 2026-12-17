@@ -12,13 +12,15 @@
 ```
 
 3. 设置上述三个通知变量、FEISHU_TENANT_KEY、固定 HTTPS WEB_URL、FEISHU_LOGIN_ENABLED=1。飞书后台登记 `https://<Plane站点>/auth/feishu/callback/`，确保与 WEB_URL 同源，代理保留尾斜杠，禁记回调查询串、Cookie、认证头和正文。使用安全会话 Cookie，所有实例共享服务端会话与支持原子 add 的 Redis/Valkey。刷新实例配置缓存后检查 /api/instances/ 中的 is_feishu_enabled。先构建 @plane/types，再构建 Web。
-4. 在所有 API 副本上配置 LINGINE_PUBLIC_KEY（专用 Ed25519 原始公钥 hex）和 LINGINE_ACCESS_MAP（独立只读 JSON 文件绝对路径）。只在公司 MCP 保存私钥。下例仅允许一名经核验员工查询。登录清单、JIT、通知绑定均不自动加入试点。
+4. 在所有 API 副本上配置 LINGINE_PUBLIC_KEY（专用 Ed25519 原始公钥 hex）。私钥只保存在公司 MCP。MCP 的 policy 顶层配置 app、tenant、workspace，与 Plane 的 issuer 一致。
 
-```json
-{"issuer":["<app_id>","<tenant_key>","<workspace_slug>"],"users":{"ou_example":{"id":"<原用户 UUID>","max_scope":"plane.read"}}}
-```
+## MCP 代操作权限
 
-仅在批准写入后将指定员工两端权限同步调整，Plane 上限 plane.write 包括写前读取。每次读取文件，使用只读目录挂载和原子替换，撤权须检查全部副本。缺配置、旧 lm1、身份不符或共享 Redis/Valkey 不可用均拒绝。lm2 使用 Ed25519 对 URL-safe Base64 编码的 JSON 数组签名，按顺序绑定 Unix 秒、随机数、issuer、open_id、UUID、范围、方法、完整路径和查询、正文 SHA-256。GET 只能声明 plane.read，白名单 POST/PATCH 只能声明 plane.write。两端校时，30 秒有效，共享缓存原子占用随机数 60 秒。每次核验有效账号、工作区成员和飞书在职状态，沿用原生项目权限。通讯录权限及可见范围即使关闭 JIT 也必须满足，目录超时或限流会阻止请求。保留原生 API Key 和网页登录。签名不依赖浏览器会话。
+升级时先在 MCP 配好全局 workspace，暂停统一入口的 Plane 请求，同步升级两端后再恢复。lm3 拒绝旧 lm1、lm2 请求。移除 LINGINE_ACCESS_MAP 和对应的文件挂载，保留 FEISHU_LOGIN_MAP。旧名单中的只读限制不再生效，上线前核对项目成员及角色。
+
+已通过登录清单核验或通过网页扫码自动开户的在职正式员工均可使用 MCP。Plane 按 open_id 解析本人身份。仅有通知绑定的账号无法通过验证，MCP 请求也不会开户。允许的操作受 API 路由、工作区成员资格和项目权限约束。
+
+lm3 使用 Ed25519 对 URL-safe Base64 编码的 JSON 数组签名，按顺序绑定 Unix 秒、随机数、issuer、open_id、范围、方法、完整路径和查询、正文 SHA-256。GET 只能声明 plane.read，白名单 POST/PATCH 只能声明 plane.write。两端校时，30 秒有效，共享缓存原子占用随机数 60 秒。每次核验有效账号、工作区成员和飞书在职状态，沿用原生项目权限。通讯录权限及可见范围即使关闭 JIT 也必须满足，目录超时或限流会阻止请求。保留原生 API Key 和网页登录。签名不依赖浏览器会话。
 
 ## 新员工首次扫码开户（JIT）
 
@@ -38,6 +40,6 @@ FEISHU_JIT_ENABLED=1
 
 先设 FEISHU_JIT_ENABLED=0，重启所有 API 并刷新缓存，只停止新开户，已创建账号仍可扫码。域白名单仅在开户时检查，离职须禁用账号、撤销成员及会话和令牌。回退应用版本时保留新表和通知数据，旧版本若需支持已注册员工，先人工核验并补入只读清单。仅在没有真实绑定且已备份、已停止新代码时才可执行 `uv run python manage.py migrate db 0129`，这会删除可信身份和占位，禁止带数据直接降库。
 
-映射、成员或租户不符时拒绝，核实后再改清单。移除服务名单条目并同步撤回 MCP policy。撤销只影响后续请求。关闭飞书入口用 FEISHU_LOGIN_ENABLED=0，单独停用 MCP 可移除公钥。重启 API 并更新前端缓存。已建立的普通 Plane 会话仍按原策略有效，如需立即退出按原会话管理流程处理。重新启用前轮换专用签名密钥，旧授权缓存不再读取，自然过期即可。保留通知表和旧令牌。
+映射、成员或租户不符时拒绝，核实后再改清单。按需调整项目权限、撤销工作区成员资格或禁用账号。删除 MCP 个人配置不会撤销 Plane 权限。撤销只影响后续请求。关闭飞书入口用 FEISHU_LOGIN_ENABLED=0，单独停用 MCP 可移除公钥。重启 API 并更新前端缓存。已建立的普通 Plane 会话仍按原策略有效，如需立即退出按原会话管理流程处理。重新启用前轮换专用签名密钥，旧授权缓存不再读取，自然过期即可。保留通知表和旧令牌。
 
 在隔离的测试栈运行 `pytest plane/tests/contract/app/test_feishu_login.py`。用本地模拟飞书响应，不接触企业通讯录。
