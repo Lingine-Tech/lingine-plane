@@ -32,12 +32,20 @@ export const useCoreOAuthConfig = (oauthActionText: string): TOAuthConfigs => {
   // derived values
   const isOAuthEnabled =
     (config &&
-      (config?.is_google_enabled ||
+      (config?.is_feishu_enabled ||
+        config?.is_google_enabled ||
         config?.is_github_enabled ||
         config?.is_gitlab_enabled ||
         config?.is_gitea_enabled)) ||
     false;
   const oAuthOptions: TOAuthOption[] = [
+    {
+      id: "feishu",
+      text: config?.is_feishu_jit_enabled ? "飞书扫码登录（新员工自动注册）" : "飞书扫码登录",
+      icon: <span aria-hidden="true">飞</span>,
+      onClick: () => window.location.assign(`${API_BASE_URL}/auth/feishu/`),
+      enabled: config?.is_feishu_enabled,
+    },
     {
       id: "google",
       text: `${oauthActionText} with Google`,

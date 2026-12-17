@@ -35,6 +35,8 @@ class RequestLoggerMiddleware:
         """
         Determines whether a route should be logged based on the request and status code.
         """
+        if request.path.startswith("/auth/feishu/"):
+            return False
         # Don't log health checks
         if request.path == "/" and request.method == "GET":
             return False

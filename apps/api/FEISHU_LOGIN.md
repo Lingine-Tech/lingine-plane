@@ -1,0 +1,38 @@
+# 飞书补充登录与个人 MCP 授权
+
+默认关闭。保留密码、原 OAuth、API Tokens 和通知。部署前必须应用 db.0130_feishu_login_identity，即使只启用旧员工登录。原先的 `FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_WORKSPACE_SLUG` 仅支持通知及联系映射。工作区管理员可在成员管理中按联系方式查飞书通讯录，服务端通过 batch_get_id 写入 FeishuUserBinding。管理命令 bind_feishu_user 能直接写 open_id。两者都不能独立证明网页登录身份。
+
+## 启用前
+
+1. 核对飞书企业自建应用、租户、通知绑定来源和工作区，确认飞书网页 OAuth 与 Lingine MCP 使用同一应用。不同应用的 open_id 不能直接互用。核验每个已启用员工的 Plane UUID、open_id 和有效成员关系。不要按邮箱合并或自动从通知表生成信任清单。
+2. 将经独立核验的 JSON 文件以只读方式挂载给 API，维护权限与工作区管理员分离。将绝对路径写入 FEISHU_LOGIN_MAP。issuer 数组按应用、租户、工作区排列。冲突、未确认的员工继续原登录。
+
+```json
+{"issuer":["<app_id>","<tenant_key>","<workspace_slug>"],"users":{"ou_example":"<原用户 UUID>"}}
+```
+
+3. 设置上述三个通知变量、FEISHU_TENANT_KEY、固定 HTTPS WEB_URL、FEISHU_LOGIN_ENABLED=1。飞书后台登记 `https://<Plane站点>/auth/feishu/callback/`，确保与 WEB_URL 同源，代理保留尾斜杠，禁记回调查询串、Cookie、认证头和正文。使用安全会话 Cookie，所有实例共享服务端会话与支持原子 add 的 Redis/Valkey。刷新实例配置缓存后检查 /api/instances/ 中的 is_feishu_enabled。先构建 @plane/types，再构建 Web。
+4. 若需 MCP，配置 LINGINE_PUBLIC_KEY 为该实例专用 Ed25519 原始公钥的十六进制串。私钥只在 MCP 端。保持两端校时。用户以原方式或飞书登录后，在 `/auth/feishu/mcp/` 通过受 CSRF 保护的页面允许或撤销 24 小时授权。允许后仍由 Plane 原角色、项目与工作区权限决定可见范围。每次请求限定路由和方法，签名绑定主体、用户、应用、租户、工作区、查询、正文、时间、一次性随机数。30 秒过期。API Key 原认证路径保持可用。
+
+## 新员工首次扫码开户（JIT）
+
+先备份数据库，在维护窗口执行 `uv run python manage.py migrate --noinput`，检查 `uv run python manage.py showmigrations db`。0130 新增独立登录身份表，不回填任何通知数据。先按上文完成旧员工核验，保留离职、移除和停用人员的身份占位，防止再次开户。没有老用户时仍需提供同一 issuer 和空的 `"users": {}`。UUID 使用标准小写带连字符格式。清单缺失、重复或格式错误时拒绝。
+
+仅为企业自建应用开放已批准的在职员工范围，排除外部协作者。确认该应用获准读取登录用户的姓名、头像、企业邮箱，并在预发布环境检查 user_info 返回 tenant_key、open_id 和 enterprise_email。只允许企业管理、员工不能自行冒用的域名，禁止公共邮箱域。OAuth 应用可用范围、精确租户和下列企业邮箱域白名单共同限定开户范围。此独立开关可在普通注册关闭时使用，默认不开放。
+
+```dotenv
+FEISHU_JIT_DOMAINS=corp.example,branch.example
+FEISHU_JIT_ENABLED=1
+```
+
+只有同时启用 FEISHU_LOGIN_ENABLED、JIT 和非空白名单才显示自动注册提示。所有 API 副本使用相同配置并重启，刷新实例缓存，核对 is_feishu_jit_enabled。域名不包含 @，按逗号分隔，不支持通配符或隐式子域。缺少企业邮箱、仅有个人 email、邮箱已被占用（含停用账号）、已有未核验通知记录（含软删除）均拒绝开户，人工核验后由清单管理员处理。姓名缺失时使用邮箱前缀，仅保存 HTTPS 头像链接。
+
+首次开户在同一数据库事务中创建不可用密码、已完成引导的资料、默认工作区普通成员（Member 15，员工协作所需，无项目或管理员授权）、独立登录身份及配套通知绑定，写入会话。以应用和 open_id 唯一识别，核对租户和工作区。再次登录不覆盖资料、密码或角色。通知绑定变更可能阻止登录，不能把登录转给另一人。MCP 同样核验且须另行授权，不会开户。删除账号或工作区后保留身份占位，不得自动清理。
+
+## 回滚与排障
+
+先设 FEISHU_JIT_ENABLED=0，重启所有 API 并刷新缓存，只停止新开户，已创建账号仍可扫码。域白名单仅在开户时检查，离职须禁用账号、撤销成员及会话和令牌。回退应用版本时保留新表和通知数据，旧版本若需支持已注册员工，先人工核验并补入只读清单。仅在没有真实绑定且已备份、已停止新代码时才可执行 `uv run python manage.py migrate db 0129`，这会删除可信身份和占位，禁止带数据直接降库。
+
+映射、成员或租户不符时拒绝，核实后再改清单。修改绑定会让旧授权失效。撤销只影响后续请求。关闭飞书入口用 FEISHU_LOGIN_ENABLED=0，停用委托还可移除公钥。重启 API 并更新前端缓存。已建立的普通 Plane 会话仍按原策略有效，如需立即退出按原会话管理流程处理。重新启用前轮换专用签名密钥，防止旧缓存授权重新生效。保留通知表和旧令牌。
+
+在隔离的测试栈运行 `pytest plane/tests/contract/app/test_feishu_login.py`。用本地模拟飞书响应，不接触企业通讯录。

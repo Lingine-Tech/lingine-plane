@@ -28,3 +28,21 @@ class FeishuUserBinding(BaseModel):
                 name="feishu_binding_workspace_open_id",
             ),
         ]
+
+
+class FeishuLoginIdentity(models.Model):
+    """OAuth-only identity. Retain the subject even after account or workspace deletion."""
+
+    workspace = models.ForeignKey("db.Workspace", null=True, on_delete=models.SET_NULL)
+    user = models.OneToOneField("db.User", null=True, on_delete=models.SET_NULL)
+    app_id = models.CharField(max_length=64)
+    tenant_key = models.CharField(max_length=128)
+    open_id = models.CharField(max_length=128)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "feishu_login_identities"
+        constraints = [
+            models.UniqueConstraint(fields=("app_id", "open_id"), name="feishu_login_subject"),
+        ]

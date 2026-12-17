@@ -122,6 +122,8 @@ class InstanceEndpoint(BaseAPIView):
         data["is_google_enabled"] = IS_GOOGLE_ENABLED == "1"
         data["is_github_enabled"] = IS_GITHUB_ENABLED == "1"
         data["is_gitlab_enabled"] = IS_GITLAB_ENABLED == "1"
+        data["is_feishu_enabled"] = settings.FEISHU_LOGIN_ENABLED
+        data["is_feishu_jit_enabled"] = settings.FEISHU_JIT_ENABLED
         data["is_gitea_enabled"] = IS_GITEA_ENABLED == "1"
         data["is_magic_login_enabled"] = ENABLE_MAGIC_LINK_LOGIN == "1"
         data["is_email_password_enabled"] = ENABLE_EMAIL_PASSWORD == "1"
