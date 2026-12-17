@@ -91,10 +91,10 @@ def test_denied(client, account, settings, case, mocker):
     assert "_auth_user_id" not in client.session
 
 
-def test_personal_grant(client, account, settings):
+def test_service_proof(client, account, settings, tmp_path, mocker):
     key = Ed25519PrivateKey.generate()
     settings.LINGINE_PUBLIC_KEY = key.public_key().public_bytes_raw().hex()
-    client.force_login(account.user)
+    mocker.patch.object(feishu, "active_employee")
     path = "/api/v1/users/me/"
 
     def proof(age=0):
@@ -104,22 +104,27 @@ def test_personal_grant(client, account, settings):
             feishu.issuer(),
             account.open_id,
             str(account.user_id),
+            "plane.read",
             "GET",
             path,
             hashlib.sha256(b"").hexdigest(),
         ]
         payload = base64.urlsafe_b64encode(json.dumps(claims).encode())
-        return {"HTTP_X_API_KEY": "lm1." + payload.decode() + "." + key.sign(payload).hex()}
+        return {"HTTP_X_API_KEY": "lm2." + payload.decode() + "." + key.sign(payload).hex()}
 
     assert client.get(path, **proof()).status_code in (401, 403)
-    assert client.post("/auth/feishu/mcp/", {"decision": "allow"}).status_code == 200
+    settings.LINGINE_ACCESS_MAP = tmp_path / "access"
+    entry = {"id": str(account.user_id), "max_scope": "plane.read"}
+    settings.LINGINE_ACCESS_MAP.write_text(json.dumps(dict(issuer=feishu.issuer(), users={"ou_me": entry})))
+    old = proof()["HTTP_X_API_KEY"].replace("lm2.", "lm1.")
+    assert client.get(path, HTTP_X_API_KEY=old).status_code in (401, 403)
     assert client.get(path, **proof(60)).status_code in (401, 403)
     assert client.get(path + "?tamper=1", **proof()).status_code in (401, 403)
     headers = proof()
     response = client.get(path, **headers)
     assert response.status_code == 200 and response.json()["id"] == str(account.user_id)
     assert client.get(path, **headers).status_code in (401, 403)
-    assert client.post("/auth/feishu/mcp/", {"decision": "revoke"}).status_code == 200
+    settings.LINGINE_ACCESS_MAP.write_text("{}")
     assert client.get(path, **proof()).status_code in (401, 403)
 
 
@@ -130,21 +135,6 @@ def test_route_limits(account):
     assert not feishu.allowed_route("DELETE", prefix + "work-items/")
     assert not feishu.allowed_route("POST", prefix + "members/")
     assert not feishu.allowed_route("GET", "/api/v1/workspaces/other/projects-lite/")
-
-
-def test_no_grant_without_csrf(account, settings):
-    from django.test import Client
-
-    settings.LINGINE_PUBLIC_KEY = Ed25519PrivateKey.generate().public_key().public_bytes_raw().hex()
-    browser = Client(enforce_csrf_checks=True)
-    browser.force_login(account.user)
-    assert browser.get("/auth/feishu/mcp/").status_code == 200
-    # Plane renders its own CSRF failure template with HTTP 200. Check the actual grant.
-    browser.post("/auth/feishu/mcp/", {"decision": "allow"})
-    assert not feishu.cache.get(feishu.grant_key(account))
-    csrf = browser.cookies[settings.CSRF_COOKIE_NAME].value
-    browser.post("/auth/feishu/mcp/", {"decision": "allow", "csrfmiddlewaretoken": csrf})
-    assert feishu.cache.get(feishu.grant_key(account)) is True
 
 
 @pytest.fixture
@@ -172,8 +162,6 @@ def test_provision_and_reuse(client, employee, account, settings):
     membership = WorkspaceMember.objects.get(member=user)
     assert membership.role == 15 and membership.workspace_id == account.workspace_id
     assert feishu.resolve("ou_new").user_id == user.pk
-    settings.LINGINE_PUBLIC_KEY = Ed25519PrivateKey.generate().public_key().public_bytes_raw().hex()
-    assert client.post("/auth/feishu/mcp/", {"decision": "allow"}).status_code == 200
     client.logout()
     settings.FEISHU_JIT_ENABLED = False
     employee.pop("enterprise_email")
