@@ -49,6 +49,8 @@ env:
 
 jobs:
   branch_build_setup:
+    # Lingine ships its AIO via the production workflow, without Docker Hub credentials.
+    if: github.repository != 'Lingine-Tech/lingine-plane' || github.event_name != 'push' || github.ref != 'refs/heads/main'
     name: Build Setup
     runs-on: ubuntu-24.04
     outputs:
