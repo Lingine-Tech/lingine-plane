@@ -295,12 +295,12 @@ def allowed_route(method, path):
 
 def signed_user(request, token):
     version, payload, signature = token.split(".")
-    if version != "lm2" or not settings.LINGINE_PUBLIC_KEY or not settings.LINGINE_ACCESS_MAP:
+    if version != "lm3" or not settings.LINGINE_PUBLIC_KEY:
         raise ValueError
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(settings.LINGINE_PUBLIC_KEY)).verify(
         bytes.fromhex(signature), payload.encode()
     )
-    issued, nonce, source, subject, uid, scope, method, target, digest = json.loads(base64.urlsafe_b64decode(payload))
+    issued, nonce, source, subject, scope, method, target, digest = json.loads(base64.urlsafe_b64decode(payload))
     if type(issued) is not int or source != issuer() or not all(source) or not 0 <= time.time() - issued <= 30:
         raise ValueError
     if (method, target, digest) != (request.method, request.get_full_path(), hashlib.sha256(request.body).hexdigest()):
@@ -308,14 +308,8 @@ def signed_user(request, token):
     if not allowed_route(method, request.path) or scope != ("plane.read" if method == "GET" else "plane.write"):
         raise ValueError
 
-    # Login pins and JIT identities never confer service access.
-    access = json.loads(Path(settings.LINGINE_ACCESS_MAP).read_text(), object_pairs_hook=unique_keys)
-    entry = access["users"][subject]
-    ceilings = {"plane.read": ("plane.read",), "plane.write": ("plane.read", "plane.write")}
-    if access["issuer"] != source or entry["id"] != uid or scope not in ceilings[entry["max_scope"]]:
-        raise ValueError
     row = resolve(subject)
-    if uid != str(row.user_id) or not re.fullmatch("[0-9a-f]{32}", nonce):
+    if not re.fullmatch("[0-9a-f]{32}", nonce):
         raise ValueError
     if settings.CACHES["default"]["BACKEND"] != "django_redis.cache.RedisCache" or not cache.add(
         "lingine-used:" + nonce, True, 60

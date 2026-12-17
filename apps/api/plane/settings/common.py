@@ -646,7 +646,6 @@ FEISHU_LOGIN_ENABLED = bool(
     and WEB_URL
     and WEB_URL.startswith("https://")
 )
-LINGINE_ACCESS_MAP = os.getenv("LINGINE_ACCESS_MAP", "")
 LINGINE_PUBLIC_KEY = os.getenv("LINGINE_PUBLIC_KEY", "")
 
 FEISHU_JIT_ENABLED = FEISHU_LOGIN_ENABLED and os.getenv("FEISHU_JIT_ENABLED") == "1"

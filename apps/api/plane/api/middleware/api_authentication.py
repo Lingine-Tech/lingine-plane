@@ -47,7 +47,7 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
         if not token:
             return None
 
-        if token.startswith(("lm1.", "lm2.")):
+        if token.startswith(("lm1.", "lm2.", "lm3.")):
             from plane.authentication.feishu import audit, signed_user
 
             try:
