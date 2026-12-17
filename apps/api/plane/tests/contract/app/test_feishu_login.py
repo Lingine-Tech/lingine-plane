@@ -91,40 +91,49 @@ def test_denied(client, account, settings, case, mocker):
     assert "_auth_user_id" not in client.session
 
 
-def test_service_proof(client, account, settings, tmp_path, mocker):
+def test_service_proof(client, account, settings, employee, mocker):
     key = Ed25519PrivateKey.generate()
     settings.LINGINE_PUBLIC_KEY = key.public_key().public_bytes_raw().hex()
-    mocker.patch.object(feishu, "active_employee")
+    active = mocker.patch.object(feishu, "active_employee")
     path = "/api/v1/users/me/"
 
-    def proof(age=0):
+    def proof(age=0, subject=account.open_id):
         claims = [
             int(time.time()) - age,
             secrets.token_hex(16),
             feishu.issuer(),
-            account.open_id,
-            str(account.user_id),
+            subject,
             "plane.read",
             "GET",
             path,
             hashlib.sha256(b"").hexdigest(),
         ]
         payload = base64.urlsafe_b64encode(json.dumps(claims).encode())
-        return {"HTTP_X_API_KEY": "lm2." + payload.decode() + "." + key.sign(payload).hex()}
+        return {"HTTP_X_API_KEY": "lm3." + payload.decode() + "." + key.sign(payload).hex()}
 
-    assert client.get(path, **proof()).status_code in (401, 403)
-    settings.LINGINE_ACCESS_MAP = tmp_path / "access"
-    entry = {"id": str(account.user_id), "max_scope": "plane.read"}
-    settings.LINGINE_ACCESS_MAP.write_text(json.dumps(dict(issuer=feishu.issuer(), users={"ou_me": entry})))
-    old = proof()["HTTP_X_API_KEY"].replace("lm2.", "lm1.")
-    assert client.get(path, HTTP_X_API_KEY=old).status_code in (401, 403)
+    for version in ("lm1.", "lm2."):
+        old = proof()["HTTP_X_API_KEY"].replace("lm3.", version)
+        assert client.get(path, HTTP_X_API_KEY=old).status_code in (401, 403)
+    assert client.get(path, **proof(subject="ou_new")).status_code in (401, 403)
+    assert not User.objects.filter(email="new@corp.example").exists()
     assert client.get(path, **proof(60)).status_code in (401, 403)
     assert client.get(path + "?tamper=1", **proof()).status_code in (401, 403)
     headers = proof()
     response = client.get(path, **headers)
     assert response.status_code == 200 and response.json()["id"] == str(account.user_id)
     assert client.get(path, **headers).status_code in (401, 403)
-    settings.LINGINE_ACCESS_MAP.write_text("{}")
+    active.assert_called_once_with(account.open_id)
+    active.side_effect = ValueError
+    assert client.get(path, **proof()).status_code in (401, 403)
+    mocker.stop(active)
+    assert scan(client) == 302
+    uid = client.session["_auth_user_id"]
+    client.logout()
+    response = client.get(path, **proof(subject="ou_new"))
+    assert response.status_code == 200 and response.json()["id"] == uid
+    WorkspaceMember.objects.filter(member_id=uid).update(is_active=False)
+    assert client.get(path, **proof(subject="ou_new")).status_code in (401, 403)
+    settings.LINGINE_PUBLIC_KEY = ""
     assert client.get(path, **proof()).status_code in (401, 403)
 
 

@@ -1,0 +1,62 @@
+name: Plane production
+
+on:
+  push:
+    branches: [main, production]
+  pull_request:
+    branches: [main, production]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'Lingine-Tech/lingine-plane'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test release checks
+        run: python3 -m unittest discover -s deployments/vultr
+      - name: Test Plane API in an isolated stack
+        run: |
+          set -euo pipefail
+          cp apps/api/.env.example apps/api/.env
+          docker compose -f docker-compose-test.yml run --rm --build api-tests \
+            pytest -q plane/tests/unit/test_feishu_jit.py plane/tests/contract/app/test_feishu_login.py
+      - name: Remove test stack
+        if: always()
+        run: docker compose -f docker-compose-test.yml down -v
+
+  deploy:
+    if: github.repository == 'Lingine-Tech/lingine-plane' && github.event_name == 'push' && github.ref == 'refs/heads/production'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    concurrency:
+      group: lingine-plane-production
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Release verified commit
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.DEPLOY_TARGET }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "${DEPLOY_KEY:?}" > "$dir/key"
+          printf '%s\n' "${KNOWN_HOSTS:?}" > "$dir/hosts"
+          printf '%s\n' "$GH_TOKEN" | ssh -F /dev/null -T -i "$dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$dir/hosts" -- "${TARGET:?}" "deploy $GITHUB_SHA $GITHUB_RUN_ID"
