@@ -138,14 +138,26 @@ def test_route_limits(account):
 
 
 @pytest.fixture
-def employee(account, settings):
+def employee(account, settings, mocker):
     settings.FEISHU_JIT_ENABLED = True
-    settings.FEISHU_JIT_DOMAINS = {"corp.example"}
     data = feishu.requests.get.return_value.json.return_value["data"]
     data.update(
         open_id="ou_new", enterprise_email="New@Corp.example", name="新员工", avatar_url="https://img.example/a"
     )
-    return data
+    mocker.patch.object(feishu, "get_feishu_tenant_token", return_value="test")
+    oauth = feishu.requests.get.return_value
+    directory = mocker.Mock(status_code=200)
+    employee = {
+        **data,
+        "employee_type": 1,
+        "status": dict(is_activated=True, is_frozen=False, is_exited=False, is_resigned=False),
+    }
+    data["enterprise_email"] = "ignored@other.example"
+    directory.json.return_value = {"code": 0, "data": {"user": employee}}
+    feishu.requests.get.side_effect = lambda url, **kwargs: (
+        directory if url.endswith("/contact/v3/users/ou_new") else oauth
+    )
+    return employee
 
 
 def scan(client):
@@ -173,27 +185,28 @@ def test_provision_and_reuse(client, employee, account, settings):
     assert membership.role == 5
 
 
-@pytest.mark.parametrize("case", ["off", "domain", "missing", "collision", "tenant", "binding", "rollback", "pins"])
+@pytest.mark.parametrize("case", ["off", "invalid", "missing", "collision", "tenant", "binding", "rollback", "pins"])
 def test_no_registration(client, employee, account, settings, case, mocker):
     count = User.objects.count()
     if case == "off":
         settings.FEISHU_JIT_ENABLED = False
-    elif case == "domain":
-        employee["enterprise_email"] = "a@sub.corp.example"
+    elif case == "invalid":
+        employee["enterprise_email"] = "invalid"
     elif case == "missing":
         employee["email"] = employee.pop("enterprise_email")
     elif case == "collision":
         employee["enterprise_email"] = account.user.email.upper()
-        settings.FEISHU_JIT_DOMAINS = {account.user.email.split("@")[1]}
     elif case == "tenant":
-        employee["tenant_key"] = "foreign"
+        feishu.requests.get.return_value.json.return_value["data"]["tenant_key"] = "foreign"
     elif case == "binding":
         FeishuUserBinding.objects.filter(pk=account.pk).update(open_id="ou_new")
     elif case == "pins":
         settings.FEISHU_LOGIN_MAP.write_text("{}")
     else:
         mocker.patch.object(feishu, "user_login", side_effect=RuntimeError)
-    assert scan(client) == 403
+    response = client.get("/auth/feishu/callback/", flow(client))
+    assert response.status_code == 403
+    assert ("联系管理员创建企业邮箱后重新扫码登录" in response.content.decode()) == (case == "missing")
     assert "_auth_user_id" not in client.session
     assert User.objects.count() == count and not FeishuLoginIdentity.objects.exists()
 
@@ -256,3 +269,22 @@ def test_two_first_logins(employee):
         users = list(pool.map(login, ("one", "two")))
     assert users == [str(FeishuLoginIdentity.objects.get().user_id)] * 2
     assert User.objects.filter(email="new@corp.example").count() == 1
+
+
+@pytest.mark.parametrize(
+    "case", ["open_id", "external", "unknown", "is_activated", "is_frozen", "is_exited", "is_resigned", "error"]
+)
+def test_directory_rejection(client, employee, case, mocker):
+    if case == "open_id":
+        employee["open_id"] = "ou_other"
+    elif case == "external":
+        employee["employee_type"] = 3
+    elif case == "unknown":
+        employee["status"].pop("is_exited")
+    elif case == "error":
+        mocker.patch.object(feishu, "get_feishu_tenant_token", side_effect=RuntimeError)
+    else:
+        employee["status"][case] = not employee["status"][case]
+    assert scan(client) == 403
+    assert not FeishuLoginIdentity.objects.exists()
+    assert "_auth_user_id" not in client.session

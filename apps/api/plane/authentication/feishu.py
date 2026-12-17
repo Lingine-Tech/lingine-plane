@@ -45,6 +45,14 @@ def issuer():
     return [settings.FEISHU_APP_ID, settings.FEISHU_TENANT_KEY, settings.FEISHU_WORKSPACE_SLUG]
 
 
+class MissingEnterpriseEmail(ValueError):
+    pass
+
+
+def employee_email(open_id):
+    return enterprise_email(active_employee(open_id))
+
+
 def active_employee(open_id):
     response = requests.get(
         f"{FEISHU_API}/contact/v3/users/{open_id}",
@@ -72,18 +80,19 @@ def active_employee(open_id):
 
 def enterprise_email(info):
     value = info.get("enterprise_email")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise MissingEnterpriseEmail
     if not isinstance(value, str):
         raise ValueError
     email = value.strip().lower()
     validate_email(email)
-    if len(email) > 255 or email.rsplit("@", 1)[1] not in settings.FEISHU_JIT_DOMAINS:
+    if len(email) > 255:
         raise ValueError
     return email
 
 
-def provision(workspace, info):
+def provision(workspace, info, email):
     # Called only for unseen subjects, inside the callback transaction.
-    email = enterprise_email(info)
     if User.objects.filter(email__iexact=email).exists():
         raise ValueError
     avatar = info.get("avatar_url") or ""
@@ -113,7 +122,7 @@ def provision(workspace, info):
 
 
 def resolve(open_id, *, oauth_info=None):
-    # Only the verified browser callback may provision. Consent and MCP are read-only.
+    # Only the verified browser callback may provision. MCP requests are read-only.
     if not settings.FEISHU_LOGIN_ENABLED or not re.fullmatch(r"ou_[a-zA-Z0-9_-]{1,125}", open_id):
         raise ValueError
     pins = json.loads(Path(settings.FEISHU_LOGIN_MAP).read_text(), object_pairs_hook=unique_keys)
@@ -135,15 +144,17 @@ def resolve(open_id, *, oauth_info=None):
     identity_row = trusted.first()
     expected = users.get(open_id)
     if not expected and not identity_row and oauth_info is not None and settings.FEISHU_JIT_ENABLED:
+        if oauth_info["open_id"] != open_id or oauth_info["tenant_key"] != settings.FEISHU_TENANT_KEY:
+            raise ValueError
+        # Avoid holding the workspace lock during the directory requests.
+        email = employee_email(open_id)
         # Serialize first sign-ins, then recheck after waiting for another callback.
         workspace = Workspace.objects.select_for_update().get(slug=settings.FEISHU_WORKSPACE_SLUG)
         identity_row = trusted.first()
         if not identity_row:
-            if oauth_info["open_id"] != open_id or oauth_info["tenant_key"] != settings.FEISHU_TENANT_KEY:
-                raise ValueError
             if FeishuUserBinding.all_objects.filter(**subject).exists():
                 raise ValueError
-            identity_row = provision(workspace, oauth_info)
+            identity_row = provision(workspace, oauth_info, email)
 
     row = FeishuUserBinding.objects.select_related("user").get(
         workspace__slug=settings.FEISHU_WORKSPACE_SLUG,
@@ -246,6 +257,10 @@ def callback(request):
         with transaction.atomic():
             row = resolve(info["open_id"], oauth_info=info)
             user_login(request=request, user=row.user, is_app=True)
+    except MissingEnterpriseEmail:
+        return HttpResponse(
+            "联系管理员创建企业邮箱后重新扫码登录", status=403, content_type="text/plain; charset=utf-8"
+        )
     except Exception as exc:
         audit.warning("Feishu callback denied reason=%s", type(exc).__name__)
         if "_auth_user_id" in request.session:
