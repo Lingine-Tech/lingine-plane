@@ -91,10 +91,10 @@ def test_denied(client, account, settings, case, mocker):
     assert "_auth_user_id" not in client.session
 
 
-def test_personal_grant(client, account, settings):
+def test_service_proof(client, account, settings, tmp_path, mocker):
     key = Ed25519PrivateKey.generate()
     settings.LINGINE_PUBLIC_KEY = key.public_key().public_bytes_raw().hex()
-    client.force_login(account.user)
+    mocker.patch.object(feishu, "active_employee")
     path = "/api/v1/users/me/"
 
     def proof(age=0):
@@ -104,22 +104,27 @@ def test_personal_grant(client, account, settings):
             feishu.issuer(),
             account.open_id,
             str(account.user_id),
+            "plane.read",
             "GET",
             path,
             hashlib.sha256(b"").hexdigest(),
         ]
         payload = base64.urlsafe_b64encode(json.dumps(claims).encode())
-        return {"HTTP_X_API_KEY": "lm1." + payload.decode() + "." + key.sign(payload).hex()}
+        return {"HTTP_X_API_KEY": "lm2." + payload.decode() + "." + key.sign(payload).hex()}
 
     assert client.get(path, **proof()).status_code in (401, 403)
-    assert client.post("/auth/feishu/mcp/", {"decision": "allow"}).status_code == 200
+    settings.LINGINE_ACCESS_MAP = tmp_path / "access"
+    entry = {"id": str(account.user_id), "max_scope": "plane.read"}
+    settings.LINGINE_ACCESS_MAP.write_text(json.dumps(dict(issuer=feishu.issuer(), users={"ou_me": entry})))
+    old = proof()["HTTP_X_API_KEY"].replace("lm2.", "lm1.")
+    assert client.get(path, HTTP_X_API_KEY=old).status_code in (401, 403)
     assert client.get(path, **proof(60)).status_code in (401, 403)
     assert client.get(path + "?tamper=1", **proof()).status_code in (401, 403)
     headers = proof()
     response = client.get(path, **headers)
     assert response.status_code == 200 and response.json()["id"] == str(account.user_id)
     assert client.get(path, **headers).status_code in (401, 403)
-    assert client.post("/auth/feishu/mcp/", {"decision": "revoke"}).status_code == 200
+    settings.LINGINE_ACCESS_MAP.write_text("{}")
     assert client.get(path, **proof()).status_code in (401, 403)
 
 
@@ -132,30 +137,27 @@ def test_route_limits(account):
     assert not feishu.allowed_route("GET", "/api/v1/workspaces/other/projects-lite/")
 
 
-def test_no_grant_without_csrf(account, settings):
-    from django.test import Client
-
-    settings.LINGINE_PUBLIC_KEY = Ed25519PrivateKey.generate().public_key().public_bytes_raw().hex()
-    browser = Client(enforce_csrf_checks=True)
-    browser.force_login(account.user)
-    assert browser.get("/auth/feishu/mcp/").status_code == 200
-    # Plane renders its own CSRF failure template with HTTP 200. Check the actual grant.
-    browser.post("/auth/feishu/mcp/", {"decision": "allow"})
-    assert not feishu.cache.get(feishu.grant_key(account))
-    csrf = browser.cookies[settings.CSRF_COOKIE_NAME].value
-    browser.post("/auth/feishu/mcp/", {"decision": "allow", "csrfmiddlewaretoken": csrf})
-    assert feishu.cache.get(feishu.grant_key(account)) is True
-
-
 @pytest.fixture
-def employee(account, settings):
+def employee(account, settings, mocker):
     settings.FEISHU_JIT_ENABLED = True
-    settings.FEISHU_JIT_DOMAINS = {"corp.example"}
     data = feishu.requests.get.return_value.json.return_value["data"]
     data.update(
         open_id="ou_new", enterprise_email="New@Corp.example", name="新员工", avatar_url="https://img.example/a"
     )
-    return data
+    mocker.patch.object(feishu, "get_feishu_tenant_token", return_value="test")
+    oauth = feishu.requests.get.return_value
+    directory = mocker.Mock(status_code=200)
+    employee = {
+        **data,
+        "employee_type": 1,
+        "status": dict(is_activated=True, is_frozen=False, is_exited=False, is_resigned=False),
+    }
+    data["enterprise_email"] = "ignored@other.example"
+    directory.json.return_value = {"code": 0, "data": {"user": employee}}
+    feishu.requests.get.side_effect = lambda url, **kwargs: (
+        directory if url.endswith("/contact/v3/users/ou_new") else oauth
+    )
+    return employee
 
 
 def scan(client):
@@ -172,8 +174,6 @@ def test_provision_and_reuse(client, employee, account, settings):
     membership = WorkspaceMember.objects.get(member=user)
     assert membership.role == 15 and membership.workspace_id == account.workspace_id
     assert feishu.resolve("ou_new").user_id == user.pk
-    settings.LINGINE_PUBLIC_KEY = Ed25519PrivateKey.generate().public_key().public_bytes_raw().hex()
-    assert client.post("/auth/feishu/mcp/", {"decision": "allow"}).status_code == 200
     client.logout()
     settings.FEISHU_JIT_ENABLED = False
     employee.pop("enterprise_email")
@@ -185,27 +185,28 @@ def test_provision_and_reuse(client, employee, account, settings):
     assert membership.role == 5
 
 
-@pytest.mark.parametrize("case", ["off", "domain", "missing", "collision", "tenant", "binding", "rollback", "pins"])
+@pytest.mark.parametrize("case", ["off", "invalid", "missing", "collision", "tenant", "binding", "rollback", "pins"])
 def test_no_registration(client, employee, account, settings, case, mocker):
     count = User.objects.count()
     if case == "off":
         settings.FEISHU_JIT_ENABLED = False
-    elif case == "domain":
-        employee["enterprise_email"] = "a@sub.corp.example"
+    elif case == "invalid":
+        employee["enterprise_email"] = "invalid"
     elif case == "missing":
         employee["email"] = employee.pop("enterprise_email")
     elif case == "collision":
         employee["enterprise_email"] = account.user.email.upper()
-        settings.FEISHU_JIT_DOMAINS = {account.user.email.split("@")[1]}
     elif case == "tenant":
-        employee["tenant_key"] = "foreign"
+        feishu.requests.get.return_value.json.return_value["data"]["tenant_key"] = "foreign"
     elif case == "binding":
         FeishuUserBinding.objects.filter(pk=account.pk).update(open_id="ou_new")
     elif case == "pins":
         settings.FEISHU_LOGIN_MAP.write_text("{}")
     else:
         mocker.patch.object(feishu, "user_login", side_effect=RuntimeError)
-    assert scan(client) == 403
+    response = client.get("/auth/feishu/callback/", flow(client))
+    assert response.status_code == 403
+    assert ("联系管理员创建企业邮箱后重新扫码登录" in response.content.decode()) == (case == "missing")
     assert "_auth_user_id" not in client.session
     assert User.objects.count() == count and not FeishuLoginIdentity.objects.exists()
 
@@ -268,3 +269,22 @@ def test_two_first_logins(employee):
         users = list(pool.map(login, ("one", "two")))
     assert users == [str(FeishuLoginIdentity.objects.get().user_id)] * 2
     assert User.objects.filter(email="new@corp.example").count() == 1
+
+
+@pytest.mark.parametrize(
+    "case", ["open_id", "external", "unknown", "is_activated", "is_frozen", "is_exited", "is_resigned", "error"]
+)
+def test_directory_rejection(client, employee, case, mocker):
+    if case == "open_id":
+        employee["open_id"] = "ou_other"
+    elif case == "external":
+        employee["employee_type"] = 3
+    elif case == "unknown":
+        employee["status"].pop("is_exited")
+    elif case == "error":
+        mocker.patch.object(feishu, "get_feishu_tenant_token", side_effect=RuntimeError)
+    else:
+        employee["status"][case] = not employee["status"][case]
+    assert scan(client) == 403
+    assert not FeishuLoginIdentity.objects.exists()
+    assert "_auth_user_id" not in client.session

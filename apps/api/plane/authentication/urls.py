@@ -51,7 +51,6 @@ from . import feishu
 urlpatterns = [
     path("feishu/", feishu.begin),
     path("feishu/callback/", feishu.callback),
-    path("feishu/mcp/", feishu.consent),
     # credentials
     path("sign-in/", SignInAuthEndpoint.as_view(), name="sign-in"),
     path("sign-up/", SignUpAuthEndpoint.as_view(), name="sign-up"),

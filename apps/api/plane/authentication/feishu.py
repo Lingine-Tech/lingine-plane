@@ -21,15 +21,13 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator, validate_email
 from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect
-from django.middleware.csrf import get_token
-from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET
 
 from plane.authentication.utils.login import user_login
 from plane.db.models import FeishuLoginIdentity, FeishuUserBinding, Profile, User, Workspace, WorkspaceMember
 from plane.license.models import Instance
-from plane.utils.feishu import FEISHU_API, feishu_post
+from plane.utils.feishu import FEISHU_API, feishu_post, get_feishu_tenant_token
 from plane.utils.permissions.base import ROLE
 
 
@@ -47,20 +45,54 @@ def issuer():
     return [settings.FEISHU_APP_ID, settings.FEISHU_TENANT_KEY, settings.FEISHU_WORKSPACE_SLUG]
 
 
+class MissingEnterpriseEmail(ValueError):
+    pass
+
+
+def employee_email(open_id):
+    return enterprise_email(active_employee(open_id))
+
+
+def active_employee(open_id):
+    response = requests.get(
+        f"{FEISHU_API}/contact/v3/users/{open_id}",
+        params={"user_id_type": "open_id"},
+        headers={"Authorization": "Bearer " + get_feishu_tenant_token()},
+        timeout=(3, 8),
+        allow_redirects=False,
+    )
+    result = response.json()
+    if response.status_code != 200 or result["code"] != 0:
+        raise ValueError
+    employee = result["data"]["user"]
+    status = employee["status"]
+    if (
+        employee["open_id"] != open_id
+        or employee.get("is_agent")
+        or type(employee["employee_type"]) is not int
+        or employee["employee_type"] != 1
+        or status["is_activated"] is not True
+        or any(status.get(key) is not False for key in ("is_frozen", "is_resigned", "is_exited"))
+    ):
+        raise ValueError
+    return employee
+
+
 def enterprise_email(info):
     value = info.get("enterprise_email")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise MissingEnterpriseEmail
     if not isinstance(value, str):
         raise ValueError
     email = value.strip().lower()
     validate_email(email)
-    if len(email) > 255 or email.rsplit("@", 1)[1] not in settings.FEISHU_JIT_DOMAINS:
+    if len(email) > 255:
         raise ValueError
     return email
 
 
-def provision(workspace, info):
+def provision(workspace, info, email):
     # Called only for unseen subjects, inside the callback transaction.
-    email = enterprise_email(info)
     if User.objects.filter(email__iexact=email).exists():
         raise ValueError
     avatar = info.get("avatar_url") or ""
@@ -90,7 +122,7 @@ def provision(workspace, info):
 
 
 def resolve(open_id, *, oauth_info=None):
-    # Only the verified browser callback may provision. Consent and MCP are read-only.
+    # Only the verified browser callback may provision. MCP requests are read-only.
     if not settings.FEISHU_LOGIN_ENABLED or not re.fullmatch(r"ou_[a-zA-Z0-9_-]{1,125}", open_id):
         raise ValueError
     pins = json.loads(Path(settings.FEISHU_LOGIN_MAP).read_text(), object_pairs_hook=unique_keys)
@@ -112,15 +144,17 @@ def resolve(open_id, *, oauth_info=None):
     identity_row = trusted.first()
     expected = users.get(open_id)
     if not expected and not identity_row and oauth_info is not None and settings.FEISHU_JIT_ENABLED:
+        if oauth_info["open_id"] != open_id or oauth_info["tenant_key"] != settings.FEISHU_TENANT_KEY:
+            raise ValueError
+        # Avoid holding the workspace lock during the directory requests.
+        email = employee_email(open_id)
         # Serialize first sign-ins, then recheck after waiting for another callback.
         workspace = Workspace.objects.select_for_update().get(slug=settings.FEISHU_WORKSPACE_SLUG)
         identity_row = trusted.first()
         if not identity_row:
-            if oauth_info["open_id"] != open_id or oauth_info["tenant_key"] != settings.FEISHU_TENANT_KEY:
-                raise ValueError
             if FeishuUserBinding.all_objects.filter(**subject).exists():
                 raise ValueError
-            identity_row = provision(workspace, oauth_info)
+            identity_row = provision(workspace, oauth_info, email)
 
     row = FeishuUserBinding.objects.select_related("user").get(
         workspace__slug=settings.FEISHU_WORKSPACE_SLUG,
@@ -150,14 +184,9 @@ def resolve(open_id, *, oauth_info=None):
     return row
 
 
-def grant_key(row):
-    fields = [*issuer(), row.open_id, str(row.user_id), str(row.pk), str(row.updated_at), settings.LINGINE_PUBLIC_KEY]
-    return "lingine:" + hashlib.sha256(json.dumps(fields).encode()).hexdigest()
-
-
 def denied():
     return HttpResponse(
-        "飞书登录或授权不可用。请联系管理员核对企业邮箱、应用范围和成员绑定，已有账号可用原方式登录。", status=403
+        "飞书登录不可用。请联系管理员核对企业邮箱、应用范围和成员绑定，已有账号可用原方式登录。", status=403
     )
 
 
@@ -228,6 +257,10 @@ def callback(request):
         with transaction.atomic():
             row = resolve(info["open_id"], oauth_info=info)
             user_login(request=request, user=row.user, is_app=True)
+    except MissingEnterpriseEmail:
+        return HttpResponse(
+            "联系管理员创建企业邮箱后重新扫码登录", status=403, content_type="text/plain; charset=utf-8"
+        )
     except Exception as exc:
         audit.warning("Feishu callback denied reason=%s", type(exc).__name__)
         if "_auth_user_id" in request.session:
@@ -235,48 +268,6 @@ def callback(request):
         return denied()
     audit.info("Feishu login user=%s", row.user_id)
     return HttpResponseRedirect(settings.WEB_URL)
-
-
-@never_cache
-@require_http_methods(["GET", "POST"])
-def consent(request):
-    if not request.user.is_authenticated or not settings.LINGINE_PUBLIC_KEY:
-        return denied()
-    try:
-        row = FeishuUserBinding.objects.get(
-            user=request.user,
-            workspace__slug=settings.FEISHU_WORKSPACE_SLUG,
-            app_id=settings.FEISHU_APP_ID,
-            deleted_at__isnull=True,
-        )
-        checked = resolve(row.open_id)
-        if checked.user_id != request.user.pk:
-            return denied()
-        key = grant_key(checked)
-        if request.method == "POST":
-            if request.POST.get("decision") == "allow":
-                cache.set(key, True, 86400)
-                audit.info("Lingine grant user=%s", checked.user_id)
-            elif request.POST.get("decision") == "revoke":
-                cache.delete(key)
-                audit.info("Lingine revoke user=%s", checked.user_id)
-            else:
-                return denied()
-        return HttpResponse(
-            format_html(
-                '<meta charset="utf-8"><h1>Lingine MCP</h1><p>{} · {}</p>'
-                "<p>允许同一飞书账号在 24 小时内按本人权限读写 {} 工作区的工作项和周期。</p>"
-                '<form method="post"><input type="hidden" name="csrfmiddlewaretoken" value="{}">'
-                '<button name="decision" value="allow">允许</button> '
-                '<button name="decision" value="revoke">撤销</button></form>',
-                request.user.email,
-                "已授权" if cache.get(key) else "未授权",
-                settings.FEISHU_WORKSPACE_SLUG,
-                get_token(request),
-            )
-        )
-    except Exception:
-        return denied()
 
 
 def allowed_route(method, path):
@@ -302,25 +293,34 @@ def allowed_route(method, path):
     return method in routes and bool(re.fullmatch(routes[method], project[1]))
 
 
-def delegated_user(request, token):
-    # One proof covers one exact request and dies with the personal grant.
-    _, payload, signature = token.split(".")
+def signed_user(request, token):
+    version, payload, signature = token.split(".")
+    if version != "lm2" or not settings.LINGINE_PUBLIC_KEY or not settings.LINGINE_ACCESS_MAP:
+        raise ValueError
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(settings.LINGINE_PUBLIC_KEY)).verify(
         bytes.fromhex(signature), payload.encode()
     )
-    issued, nonce, source, subject, uid, method, target, digest = json.loads(base64.urlsafe_b64decode(payload))
-    if source != issuer() or not 0 <= time.time() - issued <= 30:
+    issued, nonce, source, subject, uid, scope, method, target, digest = json.loads(base64.urlsafe_b64decode(payload))
+    if type(issued) is not int or source != issuer() or not all(source) or not 0 <= time.time() - issued <= 30:
         raise ValueError
     if (method, target, digest) != (request.method, request.get_full_path(), hashlib.sha256(request.body).hexdigest()):
         raise ValueError
-    if not allowed_route(method, request.path):
+    if not allowed_route(method, request.path) or scope != ("plane.read" if method == "GET" else "plane.write"):
+        raise ValueError
+
+    # Login pins and JIT identities never confer service access.
+    access = json.loads(Path(settings.LINGINE_ACCESS_MAP).read_text(), object_pairs_hook=unique_keys)
+    entry = access["users"][subject]
+    ceilings = {"plane.read": ("plane.read",), "plane.write": ("plane.read", "plane.write")}
+    if access["issuer"] != source or entry["id"] != uid or scope not in ceilings[entry["max_scope"]]:
         raise ValueError
     row = resolve(subject)
-    if (
-        uid != str(row.user_id)
-        or cache.get(grant_key(row)) is not True
-        or not cache.add("lingine-used:" + nonce, True, 60)
+    if uid != str(row.user_id) or not re.fullmatch("[0-9a-f]{32}", nonce):
+        raise ValueError
+    if settings.CACHES["default"]["BACKEND"] != "django_redis.cache.RedisCache" or not cache.add(
+        "lingine-used:" + nonce, True, 60
     ):
         raise ValueError
-    audit.info("Lingine delegated user=%s method=%s", row.user_id, method)
+    active_employee(subject)
+    audit.info("Lingine signed user=%s scope=%s method=%s", row.user_id, scope, method)
     return row.user

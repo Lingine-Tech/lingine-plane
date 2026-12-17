@@ -646,9 +646,7 @@ FEISHU_LOGIN_ENABLED = bool(
     and WEB_URL
     and WEB_URL.startswith("https://")
 )
+LINGINE_ACCESS_MAP = os.getenv("LINGINE_ACCESS_MAP", "")
 LINGINE_PUBLIC_KEY = os.getenv("LINGINE_PUBLIC_KEY", "")
 
-FEISHU_JIT_DOMAINS = frozenset(
-    domain.strip().lower() for domain in os.getenv("FEISHU_JIT_DOMAINS", "").split(",") if domain.strip()
-)
-FEISHU_JIT_ENABLED = FEISHU_LOGIN_ENABLED and os.getenv("FEISHU_JIT_ENABLED") == "1" and bool(FEISHU_JIT_DOMAINS)
+FEISHU_JIT_ENABLED = FEISHU_LOGIN_ENABLED and os.getenv("FEISHU_JIT_ENABLED") == "1"
