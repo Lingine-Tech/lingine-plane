@@ -14,6 +14,8 @@ class ApiKeyRateThrottle(SimpleRateThrottle):
     rate = settings.API_KEY_RATE_LIMIT
 
     def get_cache_key(self, request, view):
+        if getattr(request, "lingine_subject", None):
+            return f"{self.scope}:lingine:{request.lingine_subject}"
         # Retrieve the API key from the request header
         api_key = request.headers.get("X-Api-Key")
         if not api_key:

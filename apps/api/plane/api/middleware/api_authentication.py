@@ -47,6 +47,16 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
         if not token:
             return None
 
+        if token.startswith("lm1."):
+            from plane.authentication.feishu import delegated_user
+
+            try:
+                user = delegated_user(request, token)
+            except Exception:
+                raise AuthenticationFailed("Invalid or expired personal grant") from None
+            request.lingine_subject = str(user.pk)
+            return user, None
+
         # Validate the API token
         user, token = self.validate_api_token(token)
 
