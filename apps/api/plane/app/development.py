@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 
 from plane.app.permissions import ProjectEntityPermission
 from plane.app.views.base import BaseAPIView
-from plane.db.models import AgentRun, DevelopmentLink, Issue, ProjectMember, WorkspaceMember
+from plane.db.models import AgentRun, DevelopmentLink, Issue, IssueLink, ProjectMember, WorkspaceMember
 
 ACTIVE = ("queued", "running", "waiting")
 
@@ -50,6 +50,34 @@ def branch(issue):
     return f"feature/{issue.project.identifier}-{issue.sequence_id}"
 
 
+def delegation_enabled(config):
+    return config.get("enable_delegation") is True and bool(config.get("runner_sha256"))
+
+
+def linked_pulls(issue, repos, artifacts):
+    # MCP link writes a normal issue link. It cannot attest to a PR's lifecycle.
+    allowed = {binding["name"].lower(): binding["name"] for binding in repos.values()}
+    seen = {item["url"].lower() for item in artifacts}
+    links = IssueLink.objects.filter(issue=issue, project=issue.project, workspace=issue.workspace)
+    for url in links.values_list("url", flat=True):
+        match = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/([1-9][0-9]{0,9})/?", url)
+        if not match:
+            continue
+        name = allowed.get(match[1].lower())
+        canonical = url.rstrip("/")
+        if name and canonical.lower() not in seen:
+            seen.add(canonical.lower())
+            yield dict(
+                key="pr/" + match[2],
+                kind="pr",
+                number=int(match[2]),
+                repo=name,
+                url=canonical,
+                title="",
+                status="linked",
+            )
+
+
 class Development(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
@@ -58,6 +86,9 @@ class Development(BaseAPIView):
         config = settings.DEVELOPMENT_PROJECTS.get(str(project_id))
         if not config:
             return Response({} if request.method == "GET" else None, status=200 if request.method == "GET" else 404)
+        enabled = delegation_enabled(config)
+        if request.method != "GET" and not enabled:
+            return Response(status=404)
         repos = config["repos"]
         issues = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id)
         if request.method == "POST":
@@ -80,13 +111,14 @@ class Development(BaseAPIView):
                 artifacts.append(
                     dict(**link.data, key=link.key, repo=name, url=f"https://github.com/{name}/{link.data['path']}")
                 )
+            artifacts.extend(linked_pulls(issue, repos, artifacts))
             return Response(
                 dict(
                     branch=branch(issue),
                     repos={k: v["name"] for k, v in repos.items()},
-                    enabled=bool(config.get("runner_sha256")),
+                    enabled=enabled,
                     artifacts=artifacts,
-                    runs=[snapshot(r) for r in runs[:10]],
+                    runs=[snapshot(r) for r in runs[:10]] if enabled else [],
                 )
             )
         data = request.data
@@ -143,6 +175,8 @@ class Runner(APIView):
     @transaction.atomic
     def post(self, request, project_id):
         config = settings.DEVELOPMENT_PROJECTS.get(str(project_id), {})
+        if not delegation_enabled(config):
+            return Response(status=404)
         auth = request.headers.get("Authorization", "")
         digest = hashlib.sha256(auth.removeprefix("Bearer ").encode()).hexdigest()
         if (

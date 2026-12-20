@@ -29,6 +29,8 @@ def project_bindings(raw):
                 ):
                     raise ValueError
                 repositories.add(repo)
+            if not isinstance(config.get("enable_delegation", False), bool):
+                raise ValueError
             digest = config.get("runner_sha256")
             if digest is not None:
                 if digest in credentials or not re.fullmatch("[0-9a-f]{64}", digest):

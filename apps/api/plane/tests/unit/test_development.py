@@ -10,7 +10,7 @@ import secrets
 import pytest
 
 from plane.app.github import references, target_state
-from plane.db.models import AgentRun, DevelopmentLink, Issue, IssueAssignee, Project, ProjectMember, State
+from plane.db.models import AgentRun, DevelopmentLink, Issue, IssueAssignee, IssueLink, Project, ProjectMember, State
 
 pytestmark = pytest.mark.unit
 
@@ -34,6 +34,7 @@ def setup(workspace, create_user, api_client, settings):
     token = secrets.token_hex(32)
     settings.DEVELOPMENT_PROJECTS = {
         str(project.id): dict(
+            enable_delegation=True,
             runner_sha256=hashlib.sha256(token.encode()).hexdigest(),
             repos={str(n): dict(name=f"example/repo{n}", installation=1) for n in (1, 2)},
         )
@@ -42,6 +43,28 @@ def setup(workspace, create_user, api_client, settings):
     api_client.force_authenticate(user=create_user)
     panel = f"/api/workspaces/{workspace.slug}/projects/{project.id}/issues/{issue.id}/development/"
     return issue, panel, token
+
+
+def test_pull_only_default(setup, settings, api_client):
+    issue, panel, token = setup
+    config = settings.DEVELOPMENT_PROJECTS[str(issue.project_id)]
+    config.pop("enable_delegation")
+    for link in ["example/repo1/pull/7", "example/other/pull/8", "example/repo1/pull/7/"]:
+        IssueLink.objects.create(project=issue.project, issue=issue, url="https://github.com/" + link)
+    data = api_client.get(panel).json()
+    assert not data["enabled"] and not data["runs"]
+    assert [(row["number"], row["status"]) for row in data["artifacts"]] == [(7, "linked")]
+    assert api_client.post(panel, dict(action="delegate", repo="1", text="test"), format="json").status_code == 404
+    assert (
+        api_client.post(
+            f"/api/development/{issue.project_id}/runner/",
+            dict(action="claim"),
+            format="json",
+            HTTP_AUTHORIZATION="Bearer " + token,
+        ).status_code
+        == 404
+    )
+    assert not AgentRun.objects.exists()
 
 
 def test_webhook(setup, settings, api_client):
@@ -88,6 +111,7 @@ def test_webhook(setup, settings, api_client):
             ),
         )
 
+    IssueLink.objects.create(project=issue.project, issue=issue, url="https://github.com/example/repo1/pull/1")
     pr(1, installation=2)
     assert DevelopmentLink.objects.count() == 3
     pr(1)
@@ -259,6 +283,11 @@ def test_cross_project_denied(setup, api_client, settings, workspace):
     issue, panel, token = setup
     other = Project.objects.create(name="Other", identifier="OTHER", workspace=workspace)
     other_issue = Issue.objects.create(name="Other", project=other)
+    settings.DEVELOPMENT_PROJECTS[str(other.id)] = dict(
+        enable_delegation=True,
+        runner_sha256=secrets.token_hex(32),
+        repos={"3": dict(name="example/other", installation=2)},
+    )
     assert api_client.get(panel.replace(str(issue.id), str(other_issue.id))).status_code == 404
     assert (
         api_client.post(

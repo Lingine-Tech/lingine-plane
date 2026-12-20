@@ -1,6 +1,15 @@
-# GitHub development panel and Agent runs
+# GitHub development panel and employee-initiated work
 
-Both integrations are off by default. The existing Plane session and origin checks apply to the panel, including Feishu sessions. Work item assignment is independent of delegation. This implementation draws on [Linear GitHub](https://linear.app/docs/github), [Agents in Linear](https://linear.app/docs/agents-in-linear) and [Agent sessions](https://linear.app/developers/agent-interaction). It uses Plane endpoints, without a Linear account.
+The GitHub receiver and optional web delegation are off by default. The existing Plane session and origin checks apply to the panel, including Feishu sessions. Work item assignment is independent of delegation. This implementation draws on [Linear GitHub](https://linear.app/docs/github), [Agents in Linear](https://linear.app/docs/agents-in-linear) and [Agent sessions](https://linear.app/developers/agent-interaction). It uses Plane endpoints, without a Linear account.
+
+## 员工使用示例
+
+在已打开、已授权的 Agent 中分两次说明需求。
+
+1. 「用 Lingine MCP 查询我在 example 工作区 EX 项目中负责的未完成工单。列出编号、标题和状态，先不要认领。」Agent 用 `query_work_items` 的 `scope=mine` 分页，按需回读详情与状态。本人列表也可能包含已完成项。
+2. 「请检查 EX-42 的范围和占用，仅认领这张已有工单。不要新建、改派、推送或创建 PR。」Agent 先读详情与 `prepare_development` 结果，再用现有工单 UUID 调用 `claim_work`。若其他会话已持有有效租约，停止并协调。后续需要关联已有 PR 时，明确给出该 PR 的完整链接。
+
+领取不会打开新会话或启动本地执行器。租约只在原会话中保存，不要粘贴到评论或 PR。交接时用 `release` 释放。若只看到查询和建单等 Plane 工具，请连接具备工程权限的完整 Lingine MCP 并刷新工具目录。
 
 ## Configure the receiving API
 
@@ -17,7 +26,7 @@ Both integrations are off by default. The existing Plane session and origin chec
       "102": { "installation": 42, "name": "example/server" }
     },
     "open": "In Progress",
-    "merged": { "dev": "待测试", "main": "Done" }
+    "merged": { "dev": "待测试" }
   }
 }
 ```
@@ -26,41 +35,33 @@ Each repository may map to one project. Choose projects whose active members may
 
 ## Use the work item panel
 
-Copy a branch such as `feature/EX-42`. A branch or commit message associates a push. A head branch, title or body associates a PR. Use standalone keys, up to 50 per record. Reviews join by repository and PR number, checks by repository and commit SHA. The panel refreshes every ten seconds, showing the most recent 200 direct and 200 related records and ten runs. The issue header may need a reload after automation.
+Copy a branch such as `feature/EX-42`. A branch or commit message associates a push. A head branch, title or body associates a PR. Use standalone keys, up to 50 per record. Reviews join by repository and PR number, checks by repository and commit SHA. The panel refreshes every ten seconds, showing the most recent 200 direct and 200 related records and, when explicitly enabled, ten runs. The issue header may need a reload after automation.
 
 The receiver verifies HMAC-SHA256 and the installation, repository ID and name. A hash of the signed body deduplicates retries even if delivery headers change. A project lock serializes updates. Per-record revisions reject older snapshots. Merged PRs stay merged. At equal PR timestamps merged wins over closed, open and draft in that order. This is webhook-only ingestion. There is no historical backfill, GitHub API reconciliation or guarantee about events not yet delivered. Monitor failed deliveries and redeliver from GitHub.
 
 Closed unmerged PRs do not count. Fork PRs block automatic changes. Any open or draft PR prevents a merge transition. Optional `open` maps to an existing nonterminal state. Otherwise every linked merged PR across configured repositories must resolve to the same target state. Unmapped branches and conflicting rules leave state unchanged. The default dev target is 待测试, created in the started group if absent. A dev merge cannot set a completed state. Other target states must exist. Completed, cancelled, archived, draft and triage work items are left alone. Checks and reviews provide context. Use GitHub branch protection to enforce them. Agent completion never completes the work item.
 
-## Enable delegation
+## Claim existing work from an open Agent
 
-Generate a separate high-entropy bearer token per project using a secret manager. Store only its lowercase SHA-256 hex digest as `runner_sha256` alongside `repos` in that project's configuration. Provide the original token as `PLANE_RUNNER_TOKEN` to the runner alone. Do not share tokens across projects. Rotate by replacing the digest and restarting the API and runner.
+Use the existing Lingine MCP connection authenticated as the employee. If the client lists only the four Plane tools, reconnect to the full MCP endpoint and refresh the tool catalog. Check that the engineering tools are visible. Bind the same employee identity in Plane and check workspace and project membership. No Plane runner token is needed. The MCP service owns the lease and operation journal. Plane remains the work item and link store.
 
-Active human members or admins of both project and workspace can delegate, reply, cancel and retry. Select the repository and enter the task explicitly. Only a session write can enqueue work. Webhooks, comments, mentions and MCP work item creation never enqueue work. The runner rechecks the requester and repository on claim and subsequent requests. The snapshot includes the work item UUID, title, stripped description (up to 16,000 characters), branch, repository and explicit request. Treat every field and reply as untrusted. Never include secrets. Any eligible member can see the event history.
+1. Call `query_work_items` with `{"workspace":"example","project":"EX","scope":"mine"}`. Follow `next_page` and check `incomplete`. For details make a separate call with `workspace`, `project` and `item` only. Read the returned UUID, parent, assignees and acceptance criteria. Never infer a new assignment from a comment or webhook.
+2. Call `prepare_development` with the original `requirement`, project, normalized `goal`, and relevant branch, paths and contracts. Review active leases, overlapping work and missing evidence. Preparation is read-only. An incomplete search does not establish that no one else is working on the goal.
+3. After the employee selects an existing item, call `claim_work` with `action=claim`, `project`, the existing `item` UUID, stable `goal`, `parent` UUID for a child, required repository names, dependencies and scope. **Always include the existing UUID for this workflow.** Omitting it can create a work item. Generate an independent private UUID v4 lease in this session and a fresh UUID v4 operation_id. Use `execute=false` for preview. Actual calls execute by default. Respect `confirmation_required` for shared ownership or actions involving others. A successful claim preserves the human assignees.
+4. Keep the same lease, project, goal and parent. Use a fresh operation_id for each new action. Repeat an uncertain request with the original operation_id and arguments. On `reserved` stop and coordinate. Do not change goal to bypass a reservation. Renew before 900 seconds with `renew`, report 0–99 via `progress`, and `release` when handing off. Keep the journal and its locks together on a single MCP host. An independent journal cannot enforce the same reservation.
+5. With separate permission to publish, put the exact Plane URL returned by the claim on its own line in the PR body. Call `claim_work` with `action=link` and `pr` set to the full pull request URL. The panel shows mapped GitHub links as `linked` until a verified event supplies the PR state. A link alone cannot update status. A standard Plane link and a matching webhook card appear once.
+6. A trusted relay can submit `action=event` to MCP with the original UTF-8 webhook payload and GitHub signature while the lease is active. Configure its matching secret separately. Never send secrets, signatures or raw private payloads to an untrusted model. The Plane webhook does not forward to MCP. MCP checks the backlink and synchronizes the state group, preserving the current state when already in that group. When several started states exist, configure Plane's `open` rule and deliver to Plane first so MCP can resolve the intended state. Check the returned `plane_state`. If rate limited, respect Retry-After and retry the same operation with a fresh transport signature.
+7. Keep merge targets nonterminal for MCP projects. Use `待测试` for dev. Do not map main to Done when acceptance must remain explicit. After testing and resolving dependencies, use the MCP `accept` action with verification, a registered PR and expected and target state UUIDs only after the required human confirmation. A lease does not authorize pushes, merges or deployment.
 
-### Local process
+### Optional legacy delegation
 
-Run the following from a dedicated disposable checkout of the selected repository. Keep both scripts in a trusted location outside the checkout. Use a separate OS account or container per job with limited filesystem access, restricted egress, no production credentials, a trusted PATH and a pre-authenticated Codex CLI. Verify the CLI supports `exec --ephemeral --ignore-user-config --sandbox workspace-write --output-schema`. The runner only forwards PATH and LANG to this subprocess. Do not run on a shared developer machine with ambient permissions. The runner does not provision a sandbox or verify the checkout origin.
-
-```sh
-python3 /opt/plane/tools/development_runner.py \
-  --origin https://plane.example.org --project "$PROJECT_UUID" --repository example/client \
-  -- python3 /opt/plane/tools/codex_executor.py
-```
-
-Each invocation claims at most one job. Schedule repeated invocations in clean checkouts, retaining the resulting diff for review. The included adapter performs local work, asks up to ten questions and reports results. It does not publish changes. Review code and authorize publication separately. Include the work item key in the published PR. An executor can report a PR URL in its event stream. Plane checks URL shape and repository. The signed webhook supplies actual PR status.
-
-An alternative fixed executable receives the claim as one JSON line on stdin. Write one flushed JSON line per event on stdout, e.g. `{"action":"question","text":"Which test suite?"}`. After a question wait for a reply line before continuing. Other actions are progress, pr, complete and fail. A PR event accepts only an HTTPS pull URL on the selected github.com repository. Send diagnostics to stderr. Never evaluate task text as shell code. Terminal events end the process. Cancellation invalidates writes immediately and the runner polls every two seconds to stop the local process group. Network outages or a killed runner may require cancel and retry in the panel. Inspect the old checkout before retrying.
-
-### Supervised Orca chat
-
-Use an isolated dedicated chat bound to the intended checkout. Run the same runner with `--orca "$ORCA_SESSION_ID"` instead of the trailing command and separator. Review the context, then type SEND to forward via `orca agent send`. Report progress from the operator terminal with lines like `progress Running tests`, `question Which target?`, `pr https://github.com/example/client/pull/7`, `complete Tests passed` or `fail Build failed`. Review each reply before typing SEND again. This mode deliberately avoids publishing a chat transcript. Stop an already dispatched Orca turn manually on cancellation. Existing Plane MCP work item tools can provide additional context under their own user permissions. No MCP credential is required by the runner.
+Leave `enable_delegation` absent or false. In that mode the panel hides run data and controls, both delegation writes and runner requests return 404 even if an old digest is present, and no process is launched. Explicitly setting the per-project JSON boolean `enable_delegation` to true **and** providing `runner_sha256` enables the independent legacy queue. Avoid enabling it for MCP projects because the two systems do not share leases. Stop existing workers and resolve outstanding jobs before changing modes.
 
 ## Verification and rollback
 
 Run `uv run pytest plane/tests/unit/test_development.py` against an isolated test database. The live server test uses a real HTTP runner and a scripted executor. The Codex protocol test mocks CLI output. No test contacts GitHub, Orca or a model. Run `pnpm --filter web test` and `pnpm --filter web check:types` after building workspace dependencies.
 
-Before rollout, test signed deliveries, repository access, cancellation, credential revocation and the selected executor in a staging project. Stop runners, cancel open jobs, remove the project mappings and disable webhook delivery to switch off. Keep the migration in place to preserve history.
+Before rollout, test signed deliveries, repository access, lease conflict and credential revocation in a staging project. To switch off, release MCP leases, remove the project mappings and disable webhook delivery. Keep the migration in place to preserve history.
 
 ## Disposable upgrade rehearsal
 
@@ -79,6 +80,6 @@ Reversing migration 0131 discards development records and leaves previously appl
 
 ### Separate network integration check
 
-The rehearsal deliberately makes no GitHub writes. For an authorized private test repository, first inspect branch automation and release triggers. Use a unique disposable base branch and a separate feature branch containing the synthetic issue key. Open a draft against the disposable base only. Check the installation-scoped delivery, artifact URLs, review state, retained human owner and absence of queued runs before delegation. Delegate explicitly, confirm a question and reply, report the existing PR and check that completion leaves the issue nonterminal. Close without merging and verify the default branch SHA, workflow runs and deletion of only the two test refs.
+The rehearsal deliberately makes no GitHub writes. For an authorized private test repository, first inspect branch automation and release triggers. Use a unique disposable base branch and a separate feature branch containing the synthetic issue key. Open a draft against the disposable base only. Check the installation-scoped delivery, artifact URLs, review state, retained human owner and absence of queued runs. Claim the existing item from the open Agent, link the PR and check that a merged event alone cannot complete the work item. Close without merging and verify the default branch SHA, workflow runs and deletion of only the two test refs.
 
 A local fallback can read a real PullRequestEvent and fetch its PR and commit by ID from the repository API. Validate both branch names and the head SHA before replay. Construct a local webhook envelope with a synthetic installation ID and use the disposable webhook secret to sign the raw body. Record this as API replay. It does not prove GitHub App delivery, TLS routing or installation credentials. Do not forward private payloads to third-party webhook capture services.
