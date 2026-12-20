@@ -1,0 +1,41 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+import json
+import re
+from uuid import UUID
+
+from django.core.exceptions import ImproperlyConfigured
+
+
+def project_bindings(raw):
+    """Each repository and runner credential belongs to exactly one project."""
+    try:
+        projects = json.loads(raw)
+        repositories = set()
+        credentials = set()
+        for key, config in projects.items():
+            if str(UUID(key)) != key or not config["repos"]:
+                raise ValueError
+            for repo, binding in config["repos"].items():
+                if (
+                    repo in repositories
+                    or not re.fullmatch("[1-9][0-9]{0,17}", repo)
+                    or not re.fullmatch("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", binding["name"])
+                    or binding["name"].split("/")[1] in (".", "..")
+                    or type(binding["installation"]) is not int
+                    or binding["installation"] < 1
+                ):
+                    raise ValueError
+                repositories.add(repo)
+            digest = config.get("runner_sha256")
+            if digest is not None:
+                if digest in credentials or not re.fullmatch("[0-9a-f]{64}", digest):
+                    raise ValueError
+                credentials.add(digest)
+            if not all(isinstance(v, str) and v for v in [config.get("open", "-"), *config.get("merged", {}).values()]):
+                raise ValueError
+        return projects
+    except (AttributeError, ValueError, KeyError, TypeError):
+        raise ImproperlyConfigured("Invalid DEVELOPMENT_PROJECTS or shared repository/credential") from None

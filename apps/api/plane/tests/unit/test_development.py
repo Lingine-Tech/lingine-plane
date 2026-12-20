@@ -1,0 +1,272 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+import hashlib
+import hmac
+import json
+import secrets
+
+import pytest
+
+from plane.app.github import references, target_state
+from plane.db.models import AgentRun, DevelopmentLink, Issue, IssueAssignee, Project, ProjectMember, State
+
+pytestmark = pytest.mark.unit
+
+
+def test_rules():
+    assert references("API", "api-1 API-1 xAPI-2 API-23x /API-42-title") == [1, 42]
+    merged = dict(status="merged", base="dev", trusted=True)
+    assert target_state([merged], {}) == "待测试"
+    assert not target_state([merged, dict(merged, base="main")], {})
+    assert not target_state([merged, dict(merged, status="draft")], {})
+    assert not target_state([dict(merged, trusted=False)], {})
+
+
+@pytest.fixture
+def setup(workspace, create_user, api_client, settings):
+    project = Project.objects.create(name="Example", identifier="EX", workspace=workspace)
+    ProjectMember.objects.create(project=project, member=create_user, role=20)
+    state = State.objects.create(project=project, name="Todo", group="unstarted")
+    issue = Issue.objects.create(project=project, name="Example", state=state)
+    IssueAssignee.objects.create(project=project, issue=issue, assignee=create_user)
+    token = secrets.token_hex(32)
+    settings.DEVELOPMENT_PROJECTS = {
+        str(project.id): dict(
+            runner_sha256=hashlib.sha256(token.encode()).hexdigest(),
+            repos={str(n): dict(name=f"example/repo{n}", installation=1) for n in (1, 2)},
+        )
+    }
+    settings.DEVELOPMENT_WEBHOOK_SECRET = secrets.token_hex()
+    api_client.force_authenticate(user=create_user)
+    panel = f"/api/workspaces/{workspace.slug}/projects/{project.id}/issues/{issue.id}/development/"
+    return issue, panel, token
+
+
+def test_webhook(setup, settings, api_client):
+    issue, panel, _ = setup
+    sha = "a" * 40
+
+    def send(event, repo=1, installation=1, **payload):
+        body = json.dumps(
+            dict(payload, repository=dict(id=repo, full_name=f"example/repo{repo}"), installation=dict(id=installation))
+        ).encode()
+        signature = hmac.new(settings.DEVELOPMENT_WEBHOOK_SECRET.encode(), body, "sha256").hexdigest()
+        result = api_client.post(
+            "/api/development/github/",
+            body,
+            content_type="application/json",
+            HTTP_X_GITHUB_EVENT=event,
+            HTTP_X_HUB_SIGNATURE_256="sha256=" + signature,
+        )
+        assert result.status_code == 204
+
+    assert api_client.post("/api/development/github/", {}, format="json").status_code == 403
+    send("check_run", check_run=dict(id=4, name="build", head_sha=sha, conclusion="success"))
+    send(
+        "pull_request_review",
+        pull_request=dict(number=1),
+        action="submitted",
+        review=dict(id=6, state="approved", user=dict(login="reviewer"), submitted_at="2026"),
+    )
+    send("push", ref="refs/heads/EX-1", commits=[dict(id=sha, message="test", timestamp="2026")])
+
+    def pr(repo, merged=False, installation=1, revision="2026"):
+        send(
+            "pull_request",
+            repo,
+            installation,
+            pull_request=dict(
+                number=1,
+                title="EX-1",
+                state="open",
+                merged=merged,
+                updated_at=revision,
+                head=dict(ref="feature", sha=sha, repo=dict(id=repo)),
+                base=dict(ref="dev"),
+            ),
+        )
+
+    pr(1, installation=2)
+    assert DevelopmentLink.objects.count() == 3
+    pr(1)
+    pr(2)
+    pr(1, True)
+    issue.refresh_from_db()
+    assert issue.state.name == "Todo"
+    pr(2, True)
+    pr(2, True)
+    pr(2, revision="2025")
+    issue.refresh_from_db()
+    assert issue.state.name == "待测试" and issue.completed_at is None
+    assert not AgentRun.objects.exists()
+    result = api_client.get(panel)
+    assert result.status_code == 200
+    assert sorted(a["kind"] for a in result.json()["artifacts"]) == ["ci", "commit", "pr", "pr", "review"]
+
+
+def test_agent(setup, api_client, create_user):
+    issue, panel, token = setup
+    path = f"/api/development/{issue.project_id}/runner/"
+
+    def human(action, **data):
+        return api_client.post(panel, dict(action=action, **data), format="json")
+
+    def agent(action, **data):
+        return api_client.post(path, dict(action=action, **data), format="json", HTTP_AUTHORIZATION="Bearer " + token)
+
+    assert api_client.post(path, {}, format="json").status_code == 403
+    assert human("delegate", repo="1", text="implement").status_code == 201
+    assert human("delegate", repo="1", text="again").status_code == 409
+    run = agent("claim").json()
+    assert run["context"]["branch"] == "feature/EX-1"
+    assert agent("claim").status_code == 204
+    key = run["id"]
+    assert agent("question", id=key, version=1, text="Which?").status_code == 200
+    assert human("reply", id=key, version=2, text="first").status_code == 200
+    assert agent("progress", id=key, version=3, text="testing").status_code == 200
+    assert agent("pr", id=key, version=4, text="https://github.com/example/repo2/pull/4").status_code == 400
+    assert agent("pr", id=key, version=4, text="https://github.com/example/repo1/pull/4").status_code == 200
+    assert human("cancel", id=key, version=5).status_code == 200
+    assert agent("complete", id=key, version=5, text="done").status_code == 409
+    assert human("retry", id=key).status_code == 201
+    retry = agent("claim").json()
+    assert agent("complete", id=retry["id"], version=1, text="done").status_code == 200
+    assert issue.assignees.filter(pk=create_user.id).exists()
+    ProjectMember.objects.filter(project=issue.project).update(role=5)
+    assert human("delegate", repo="1", text="guest").status_code == 403
+    assert api_client.get(panel).status_code == 403
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("cancel", [False, True])
+def test_live_runner(live_server, setup, api_client, cancel):
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    import time
+
+    issue, panel, token = setup
+    runner = Path(__file__).resolve().parents[3] / "tools/development_runner.py"
+    result = api_client.post(panel, dict(action="delegate", repo="1", text="test"), format="json")
+    assert result.status_code == 201
+    script = """
+import json,sys,os
+assert 'PLANE_RUNNER_TOKEN' not in os.environ
+assert json.loads(input())['context']['branch']=='feature/EX-1'
+print(json.dumps(dict(action='question',text='ready?')),flush=True)
+assert json.loads(input())['text']=='yes'
+print(json.dumps(dict(action='pr',text='https://github.com/example/repo1/pull/7')))
+print(json.dumps(dict(action='complete',text='done')))
+"""
+    with subprocess.Popen(
+        [
+            sys.executable,
+            str(runner),
+            "--origin",
+            live_server.url,
+            "--project",
+            str(issue.project_id),
+            "--repository",
+            "example/repo1",
+            "--",
+            sys.executable,
+            "-c",
+            script,
+        ],
+        env={**os.environ, "PLANE_RUNNER_TOKEN": token},
+    ) as proc:
+        try:
+            for _ in range(100):
+                run = api_client.get(panel).json()["runs"][0]
+                if run["status"] == "waiting" or proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+            assert run["status"] == "waiting"
+            assert (
+                api_client.post(
+                    panel,
+                    dict(action="cancel" if cancel else "reply", id=run["id"], version=run["version"], text="yes"),
+                    format="json",
+                ).status_code
+                == 200
+            )
+            assert proc.wait(timeout=10) == 0
+            result = api_client.get(panel).json()["runs"][0]
+            if cancel:
+                assert result["status"] == "cancelled"
+            else:
+                assert result["status"] == "completed" and result["events"][-2]["type"] == "pr"
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+def test_config_rejects_shared_repositories_and_credentials():
+    from uuid import uuid4
+    from django.core.exceptions import ImproperlyConfigured
+    from plane.settings.development_integration import project_bindings
+
+    def config(repo, token):
+        return dict(repos={repo: dict(name="example/project", installation=1)}, runner_sha256=token * 64)
+
+    first, second = str(uuid4()), str(uuid4())
+    assert project_bindings(json.dumps({first: config("1", "a")}))
+    for duplicate in (config("1", "b"), config("2", "a")):
+        with pytest.raises(ImproperlyConfigured):
+            project_bindings(json.dumps({first: config("1", "a"), second: duplicate}))
+
+
+def test_revocation(setup, api_client, create_user):
+    issue, panel, token = setup
+    assert api_client.post(panel, dict(action="delegate", repo="1", text="work"), format="json").status_code == 201
+    ProjectMember.objects.filter(member=create_user).update(is_active=False)
+    response = api_client.post(
+        f"/api/development/{issue.project_id}/runner/",
+        dict(action="claim"),
+        format="json",
+        HTTP_AUTHORIZATION="Bearer " + token,
+    )
+    assert response.status_code == 403
+    assert AgentRun.objects.get().status == "cancelled"
+
+
+def test_executor_protocol(monkeypatch):
+    from tools import codex_executor
+    from pathlib import Path
+    import builtins
+
+    inputs = iter([json.dumps({"events": []}), json.dumps({"type": "reply", "text": "ok"})])
+    monkeypatch.setattr(builtins, "input", lambda: next(inputs))
+    emitted = []
+    monkeypatch.setattr(codex_executor, "emit", lambda action, text: emitted.append((action, text)))
+
+    def fake_cli(argv, **kwargs):
+        assert argv[:2] == ["codex", "exec"] and argv[argv.index("--sandbox") + 1] == "workspace-write"
+        action = "complete" if '"reply"' in kwargs["input"] else "question"
+        Path(argv[argv.index("--output-last-message") + 1]).write_text(
+            json.dumps(dict(action=action, text="test", pr=""))
+        )
+
+    monkeypatch.setattr(codex_executor.subprocess, "run", fake_cli)
+    codex_executor.main()
+    assert [a for a, _ in emitted] == ["progress", "question", "progress", "complete"]
+
+
+def test_cross_project_denied(setup, api_client, settings, workspace):
+    issue, panel, token = setup
+    other = Project.objects.create(name="Other", identifier="OTHER", workspace=workspace)
+    other_issue = Issue.objects.create(name="Other", project=other)
+    assert api_client.get(panel.replace(str(issue.id), str(other_issue.id))).status_code == 404
+    assert (
+        api_client.post(
+            f"/api/development/{other.id}/runner/",
+            dict(action="claim"),
+            format="json",
+            HTTP_AUTHORIZATION="Bearer " + token,
+        ).status_code
+        == 403
+    )
+    assert not AgentRun.objects.exists()
