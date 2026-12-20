@@ -61,3 +61,24 @@ Use an isolated dedicated chat bound to the intended checkout. Run the same runn
 Run `uv run pytest plane/tests/unit/test_development.py` against an isolated test database. The live server test uses a real HTTP runner and a scripted executor. The Codex protocol test mocks CLI output. No test contacts GitHub, Orca or a model. Run `pnpm --filter web test` and `pnpm --filter web check:types` after building workspace dependencies.
 
 Before rollout, test signed deliveries, repository access, cancellation, credential revocation and the selected executor in a staging project. Stop runners, cancel open jobs, remove the project mappings and disable webhook delivery to switch off. Keep the migration in place to preserve history.
+
+## Disposable upgrade rehearsal
+
+Use a clean checkout with the full Git history including `4c370543f`, a local Unix-socket Docker context, Python dependencies from the locked backend environment and no `apps/api/.env`. From `apps/api` run
+
+```sh
+uv sync --locked
+uv run python tools/rehearse_upgrade.py
+```
+
+The script extracts the old API with Git archive and uses the same locked interpreter for both revisions. It starts its own PostgreSQL, Valkey, RabbitMQ and S3-compatible containers on a fresh network with loopback-only random ports and random credentials. Django runs on loopback with test settings, an in-memory mail backend and no notification consumers. The script does not read production data, use an existing database or accept deployment URLs. Do not add real service credentials to the test settings.
+
+The rehearsal signs in two synthetic users over HTTP, checks work item visibility and guest write denial, dumps the seeded database, restores into a second database and compares per-table row counts and content digests before and after migration. It excludes Django migration records, content types and permission definitions that are expected to change. It exercises the upgraded panel permissions and focused regression suite. It then reverses the schema migration on the first database and starts the old API against each database in turn. The backup stays in process memory. The temporary source tree, containers and network are removed on exit. After a forced termination, inspect the exact printed stack name and remove only its four containers and network.
+
+Reversing migration 0131 discards development records and leaves previously applied work item changes in place. A point-in-time database restore is required to recover prior state values. Preserve any subsequent writes before a real rollback. Fixture checks cannot establish the integrity of unexamined production records.
+
+### Separate network integration check
+
+The rehearsal deliberately makes no GitHub writes. For an authorized private test repository, first inspect branch automation and release triggers. Use a unique disposable base branch and a separate feature branch containing the synthetic issue key. Open a draft against the disposable base only. Check the installation-scoped delivery, artifact URLs, review state, retained human owner and absence of queued runs before delegation. Delegate explicitly, confirm a question and reply, report the existing PR and check that completion leaves the issue nonterminal. Close without merging and verify the default branch SHA, workflow runs and deletion of only the two test refs.
+
+A local fallback can read a real PullRequestEvent and fetch its PR and commit by ID from the repository API. Validate both branch names and the head SHA before replay. Construct a local webhook envelope with a synthetic installation ID and use the disposable webhook secret to sign the raw body. Record this as API replay. It does not prove GitHub App delivery, TLS routing or installation credentials. Do not forward private payloads to third-party webhook capture services.
