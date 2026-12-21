@@ -298,6 +298,7 @@ class AcceptanceTests(unittest.TestCase):
             ),
             "hash",
         )
+        source["apple_double"] = {}
         result = dict(source, roles=roles, backend="hash", **assets)
 
         def check():
@@ -308,9 +309,180 @@ class AcceptanceTests(unittest.TestCase):
         check()
         for change in (
             {"backend": "green"},
+            {"apple_double": {"extra": "hash"}},
             {"roles": dict(roles, beat=[2])},
             {"migrations_lockfile.txt": "stale"},
             {"/app/admin": "wrong"},
         ):
             with patch.dict(result, change), self.assertRaises(ValueError):
                 check()
+
+
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        self.root = self.folder / "plane"
+        for key in runtime.SIDECARS:
+            path = self.root / key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.with_name(path.name[2:]).write_bytes(b"pass\n")
+        # Synthetic opaque value. Never embed a deployment digest or payload.
+        self.data = (
+            bytes.fromhex("0005160700020000")
+            + b"Mac OS X        "
+            + bytes.fromhex(
+                "0002 00000009 00000032 00000071 00000002 000000a3 00000000"
+            )
+            + bytes(34)
+            + b"ATTR"
+            + bytes.fromhex("00000000 000000a3 00000098 0000000b")
+            + bytes(14)
+            + bytes.fromhex("0001 00000098 0000000b 0000 15")
+            + b"com.apple.provenance\0"
+            + bytes(range(11))
+        )
+        self.group = dict.fromkeys(runtime.SIDECARS, accept.SHA(self.data))
+        self.path = self.root / min(runtime.SIDECARS)
+
+    def populate(self):
+        for key in self.group:
+            (self.root / key).write_bytes(self.data)
+
+    def test_clean_and_complete_inventory(self):
+        clean = runtime.inventory(self.root, "green", {})
+        self.assertEqual(len(clean), 4)
+        for role in accept.ROLES:
+            self.assertEqual(
+                accept.expected_inventory(self.root, role, {}), runtime.digest(clean)
+            )
+        for role in ("old", "fallback"):
+            expected = accept.expected_inventory(self.root, role, self.group)
+            self.assertEqual(expected, runtime.digest({**clean, **self.group}))
+            with self.assertRaises(RuntimeError):
+                runtime.inventory(self.root, role, self.group)
+        self.populate()
+        for role in ("old", "fallback"):
+            self.assertEqual(
+                runtime.digest(runtime.inventory(self.root, role, self.group)), expected
+            )
+            with self.assertRaises(RuntimeError):
+                runtime.inventory(self.root, role, {})
+            with self.assertRaises(RuntimeError):
+                accept.expected_inventory(self.root, role, self.group)
+        for group in ({}, self.group):
+            with self.assertRaises(RuntimeError):
+                runtime.inventory(self.root, "green", group)
+        (self.root / "extra.py").write_text("pass")
+        self.assertNotEqual(
+            runtime.digest(runtime.inventory(self.root, "old", self.group)), expected
+        )
+
+    def test_reject_mutation_partial_extra_and_links(self):
+        self.populate()
+
+        def reject():
+            with self.assertRaises(RuntimeError):
+                runtime.inventory(self.root, "fallback", self.group)
+
+        self.path.write_bytes(self.data[:-1] + b"X")
+        reject()
+        self.path.unlink()
+        reject()
+        origin = self.folder / "other"
+        origin.write_bytes(self.data)
+        self.path.symlink_to(origin)
+        reject()
+        self.path.unlink()
+        os.link(origin, self.path)
+        reject()
+        self.path.unlink()
+        self.path.write_bytes(self.data)
+        (self.root / "._unknown.py").write_bytes(self.data)
+        reject()
+
+    def test_invalid_structure_even_with_matching_hash(self):
+        for offset in (
+            0,
+            5,
+            9,
+            25,
+            29,
+            33,
+            37,
+            41,
+            45,
+            49,
+            55,
+            84,
+            99,
+            103,
+            119,
+            123,
+            127,
+            130,
+            141,
+            151,
+        ):
+            data = bytearray(self.data)
+            data[offset] ^= 1
+            with self.subTest(offset=offset), self.assertRaises(RuntimeError):
+                runtime.provenance(data)
+        for malformed in (self.data[:-1], self.data + b"X", self.data[:8] + bytes(155)):
+            for key in self.group:
+                (self.root / key).write_bytes(malformed)
+            with self.assertRaises(RuntimeError):
+                runtime.inventory(
+                    self.root, "old", dict.fromkeys(self.group, accept.SHA(malformed))
+                )
+
+    def test_manifest_pin_and_image_pair(self):
+        path = self.folder / "approved.json"
+        pair = {"old": "sha256:" + "1" * 64, "fallback": "sha256:" + "2" * 64}
+        plan = {k: {"id": v} for k, v in pair.items()}
+        self.assertEqual(accept.approved_group(plan), {})
+
+        def pin(group):
+            path.write_text(json.dumps({"images": pair, "files": group}))
+            path.chmod(0o600)
+            plan["apple_double"] = {
+                "file": str(path),
+                "sha256": accept.SHA(path.read_bytes()),
+            }
+
+        pin(self.group)
+        # Simulate root ownership on non-root test runners.
+        real = Path.lstat
+
+        def owned(p):
+            info = list(real(p))
+            info[4] = 0
+            return os.stat_result(info)
+
+        with patch.object(Path, "lstat", owned):
+            self.assertEqual(accept.approved_group(plan), self.group)
+            with patch.dict(plan["old"], id="wrong"), self.assertRaises(ValueError):
+                accept.approved_group(plan)
+            path.write_bytes(b"{}")
+            with self.assertRaises(ValueError):
+                accept.approved_group(plan)
+            key = next(iter(self.group))
+            for group in (
+                {},
+                {key: self.group[key]},
+                {**self.group, key: "a" * 64},
+                {**self.group, "extra.py": "a" * 64},
+                dict.fromkeys(self.group, "abcd"),
+            ):
+                pin(group)
+                with self.assertRaises((RuntimeError, ValueError)):
+                    accept.approved_group(plan)
+            pin(self.group)
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):
+                accept.approved_group(plan)
+        with self.assertRaises(ValueError):
+            json.loads(
+                '{"files":{}, "files":{}}', object_pairs_hook=accept.unique_fields
+            )

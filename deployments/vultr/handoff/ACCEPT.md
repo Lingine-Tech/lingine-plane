@@ -209,3 +209,54 @@ incident reconciliation and a newly reviewed recovery plan. After acceptance
 the durable receipt is checked against the database with a fresh shared-cache
 probe. Never reverse 0131, clear the cache, overwrite newer writes, force a
 drain or start a second owner to recover.
+
+## Private AppleDouble inventory for a reviewed legacy pair
+
+For clean copies omit `apple_double`. All roles then require the original
+complete source hashes without metadata. Green always requires that clean
+inventory. Never edit a frozen plan or remove a fence to change tool revisions.
+Use a fresh isolated rehearsal for a new plan before any host window.
+
+Only if both legacy and compatibility images were independently verified,
+prepare the following private JSON outside the checkout. Use the trusted
+build records and a separate offline inspection of both immutable images
+with no mounts or network. Export and review layers, prove inheritance of the
+legacy layers, identify the source layer and exclude subsequent replacements,
+whiteouts and links. Compare each regular file with the independently approved
+bytes and record both full image IDs and all four full lowercase file SHA-256s.
+Keep the review and origin records private. Never generate approval from the
+containers being accepted. An AppleDouble record does not identify the packager
+or authenticate source authorship.
+
+```json
+{
+  "images": { "old": "sha256:<64 hex>", "fallback": "sha256:<64 hex>" },
+  "files": {
+    "api/middleware/._api_authentication.py": "<64 hex>",
+    "authentication/._feishu.py": "<64 hex>",
+    "authentication/._urls.py": "<64 hex>",
+    "settings/._common.py": "<64 hex>"
+  }
+}
+```
+
+Paths are relative to /app/backend/plane. Both images must have the same
+complete group, with identical approved content at every path. The supported
+163-byte AppleDouble v2 record has empty FinderInfo, one 11-byte
+`com.apple.provenance` extended attribute and an empty resource fork.
+The full digest covers opaque attribute bytes too. Missing, extra, mixed,
+malformed or linked entries fail. Each entry participates in the full
+Python inventory and is retained in the protected baseline evidence.
+
+Install that independently reviewed file inside a root-only directory as
+a root-owned regular file mode 0600. Compare `sha256sum /root/approved.json`
+with the independently pinned digest of the complete JSON bytes. Add this
+top-level field to the private plan before prepare, using that digest.
+
+```json
+{ "apple_double": { "file": "/root/approved.json", "sha256": "<64 hex>" } }
+```
+
+Install the new tool files together and set `tool_sha` to the reviewed tool
+commit. The application revision and all six gate commands remain unchanged.
+Repeat the isolated acceptance and rollback with the reviewed inventory.

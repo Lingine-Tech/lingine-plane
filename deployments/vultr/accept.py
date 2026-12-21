@@ -25,6 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import release
+from handoff import runtime
 
 APP = "b4fa29ba382a80bd8592f2b211ab0df88640a873"
 OLD = "e54fc192b9b51763b80f9ca7a03848c34fc0e28d"
@@ -315,7 +316,51 @@ def hooks(plan, live, private, local=False):
             require(code == status, "private hook isolation failed")
 
 
+def unique_fields(items):
+    result = dict(items)
+    require(len(result) == len(items), "duplicate JSON field")
+    return result
+
+
+def approved_group(plan):
+    if "apple_double" not in plan:
+        return {}
+    ref = plan["apple_double"]
+    require(set(ref) == {"file", "sha256"}, "invalid private inventory reference")
+    path = Path(ref["file"])
+    info = path.lstat()
+    require(
+        path.is_absolute() and info.st_uid == 0 and info.st_mode & 0o077 == 0,
+        "unprotected private inventory",
+    )
+    data = runtime.read_regular(path)
+    require(SHA(data) == ref["sha256"], "private inventory changed")
+    manifest = json.loads(data, object_pairs_hook=unique_fields)
+    require(
+        set(manifest) == {"images", "files"}
+        and manifest["images"] == {k: plan[k]["id"] for k in ("old", "fallback")},
+        "wrong image pair",
+    )
+    group = manifest["files"]
+    require(bool(group), "empty private inventory")
+    runtime.validate_group("old", group)
+    return group
+
+
+def expected_inventory(root, role, group):
+    hashes = runtime.inventory(root, role, {})
+    runtime.validate_group(role, group)
+    for key in group:
+        path = Path(key)
+        require(
+            path.with_name(path.name[2:]).as_posix() in hashes,
+            "missing companion source",
+        )
+    return runtime.digest({**hashes, **group})
+
+
 def source_evidence(plan):
+    group = approved_group(plan)
     repo = Path(plan["repo_path"])
 
     def git(*args):
@@ -373,6 +418,7 @@ def source_evidence(plan):
         backend = src / "apps/api/plane"
         result = {
             "hashes": hashes,
+            "apple_double": group,
             "migrations_lockfile.txt": SHA(
                 (src / "apps/api/migrations_lockfile.txt").read_bytes()
             ),
@@ -411,14 +457,8 @@ def source_evidence(plan):
                     (backend / path).write_bytes(
                         git("show", APP + ":apps/api/plane/" + path)
                     )
-            result[name] = SHA(
-                json.dumps(
-                    {
-                        str(p.relative_to(backend)): SHA(p.read_bytes())
-                        for p in backend.rglob("*.py")
-                    },
-                    sort_keys=True,
-                ).encode()
+            result[name] = expected_inventory(
+                backend, name, {} if name == "green" else group
             )
         return result
 
@@ -528,6 +568,9 @@ def compare_runtime(evidence, spec, source, name, owner):
             len(roles[role]) == int(role not in ("worker", "beat") or name == owner),
             "unexpected process ownership",
         )
+    expected = {} if name == "green" else source["apple_double"]
+    runtime.validate_group(name, expected)
+    require(evidence["apple_double"] == expected, "AppleDouble evidence mismatch")
     require(evidence["backend"] == source[name], "backend source mismatch")
     for key in ("manage.py", "templates"):
         require(evidence[key] == source[key], "backend entry or templates changed")
@@ -675,7 +718,14 @@ def verify(plan, state, source, phase):
     role_snapshot = {}
     for k in live:
         cid = plan[k]["container"]
-        result = inside(cid, "runtime.py", "old" if k == "old" else "new")
+        # Keep private digests out of docker exec arguments and tracebacks.
+        approved = {} if k == "green" else source["apple_double"]
+        runtime.validate_group(k, approved)
+        script = (HERE / "handoff/runtime.py").read_bytes()
+        payload = b"APPROVED = " + json.dumps(approved).encode() + b"\n" + script
+        result = json.loads(
+            execute(cid, "python", "-", k, source=payload).splitlines()[-1]
+        )
         role_snapshot[k] = result["roles"]
         web_pids = {
             role: result["roles"][role] for role in ("gunicorn", "supervisord", "caddy")
@@ -861,7 +911,7 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     require(args.plan.is_absolute(), "absolute plan path required")
-    plan = json.loads(args.plan.read_text())
+    plan = json.loads(args.plan.read_text(), object_pairs_hook=unique_fields)
     os.chdir(HERE)
     require(os.geteuid() == 0, "root installation required")
     with (

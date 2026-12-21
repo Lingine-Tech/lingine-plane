@@ -8,6 +8,9 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
+import stat
+import struct
 import sys
 from pathlib import Path
 
@@ -31,6 +34,97 @@ def files(root):
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+SIDECARS = frozenset(
+    (
+        "api/middleware/._api_authentication.py",
+        "authentication/._feishu.py",
+        "authentication/._urls.py",
+        "settings/._common.py",
+    )
+)
+
+
+def validate_group(role, approved):
+    require(role in ("old", "green", "fallback") and type(approved) is dict)
+    if approved:
+        require(role in ("old", "fallback") and set(approved) == SIDECARS)
+        require(
+            all(
+                isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v)
+                for v in approved.values()
+            )
+        )
+        require(len(set(approved.values())) == 1)
+
+
+def provenance(data):
+    # The only supported AppleDouble v2 layout has a 32-byte empty FinderInfo,
+    # a single tightly packed extended attribute and an empty resource fork.
+    require(len(data) == 163)
+    require(
+        struct.unpack_from(">II16sH", data)
+        == (0x00051607, 0x00020000, b"Mac OS X        ", 2)
+    )
+    require(struct.unpack_from(">6I", data, 26) == (9, 50, 113, 2, 163, 0))
+    require(data[50:84] == bytes(34))
+    require(
+        struct.unpack_from(">4s7I2H", data, 84)
+        == (b"ATTR", 0, 163, 152, 11, 0, 0, 0, 0, 1)
+    )
+    require(
+        struct.unpack_from(">IIHB21s", data, 120)
+        == (152, 11, 0, 21, b"com.apple.provenance\0")
+    )
+    # Remaining 11 opaque bytes are authenticated by the full-file digest.
+
+
+def read_regular(path):
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
+    with os.fdopen(
+        os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb"
+    ) as stream:
+        require(os.path.samestat(info, os.fstat(stream.fileno())))
+        data = stream.read()
+        require(
+            os.path.samestat(info, path.lstat())
+            and os.fstat(stream.fileno()).st_nlink == 1
+        )
+        return data
+
+
+def inventory(root, role, approved):
+    validate_group(role, approved)
+    require(stat.S_ISDIR(root.lstat().st_mode))
+    hashes = {}
+    actual = {}
+
+    def fail(error):
+        raise error
+
+    for folder, dirs, names in os.walk(root, onerror=fail):
+        for name in dirs:
+            require(
+                not name.startswith("._")
+                and not name.endswith(".py")
+                and not (Path(folder) / name).is_symlink()
+            )
+        for name in names:
+            if not name.endswith(".py") and not name.startswith("._"):
+                continue
+            path = Path(folder) / name
+            key = path.relative_to(root).as_posix()
+            data = read_regular(path)
+            hashes[key] = hashlib.sha256(data).hexdigest()
+            if name.startswith("._"):
+                require(key in approved)
+                provenance(data)
+                require(hashes[key] == approved[key])
+                actual[key] = hashes[key]
+    require(hashes and actual == approved)
+    return hashes
 
 
 def processes():
@@ -71,7 +165,8 @@ def processes():
     }
 
 
-def runtime(legacy):
+def runtime(role, approved):
+    legacy = role == "old"
     roles = processes()
     (api,) = roles["gunicorn"]
     env = dict(
@@ -94,12 +189,9 @@ def runtime(legacy):
             sorted((p.name, p.version) for p in importlib.metadata.distributions())
         ),
     }
-    evidence["backend"] = digest(
-        {
-            str(p.relative_to("plane")): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in Path("plane").rglob("*.py")
-        }
-    )
+    hashes = inventory(Path("plane"), role, approved)
+    evidence["backend"] = digest(hashes)
+    evidence["apple_double"] = {k: hashes[k] for k in approved}
     evidence["manage.py"] = hashlib.sha256(Path("manage.py").read_bytes()).hexdigest()
     evidence["templates"] = digest(files("templates"))
     if not legacy:
@@ -155,8 +247,8 @@ if __name__ == "__main__":
             json.dumps(
                 processes()
                 if op == "processes"
-                else runtime(op == "old")
-                if op in ("old", "new")
+                else runtime(op, globals().get("APPROVED", {}))
+                if op in ("old", "green", "fallback")
                 else logs(*sys.argv[1:])
             )
         )
