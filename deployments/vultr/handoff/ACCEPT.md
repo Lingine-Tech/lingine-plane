@@ -28,8 +28,10 @@ their contents. Require authenticated item and permission parity, Admin,
 both MCP clients, pre-existing session, OAuth callback and replay rejection,
 nonce TTL decay, cache hit/miss and native invalidation in both directions,
 asset union and streaming continuity as in [the handoff](README.md).
-Repeat those functional gates on the live routes before retirement and
-before accepting either owner. Any missing evidence blocks advancement.
+Before retirement and before accepting either owner, apply the
+[functional evidence matrix](EVIDENCE.md). Keep all executable gates.
+A missing safety property blocks advancement. Record unavailable personal
+or provider journeys separately from the evidence for server compatibility.
 
 Build per README.md from the pinned application archive. For fallback start
 from the reviewed legacy AIO with intact legacy Web and Admin, overlay only

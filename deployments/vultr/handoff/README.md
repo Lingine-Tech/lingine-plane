@@ -78,15 +78,16 @@ Bash wrappers each waiting for one Celery main in its process group. Require
 completed migrator, default TERM and no group stop. Any mismatch blocks this
 procedure. Test the exact stop on a replica including signal and exit logs.
 
-4. Preserve DB sessions, signing keys, URL, issuer, Redis database and key
+4. Apply the [evidence matrix](EVIDENCE.md) across isolated and live routes.
+   Preserve DB sessions, signing keys, URL, issuer, Redis database and key
    prefix. Validate a pre-existing authenticated session, OAuth state callback
    and rejection of used state and signed nonce across both directions. Check
    remaining TTL decreases and atomic add still fails using disposable markers.
    No expiry wait, global key prefix rotation, FLUSH or clear_cache. This change
    has no response-cache format change. If instance settings actually change,
-   after old traffic drains invalidate only the affected exact Django keys via
-   cache.delete (e.g. /api/instances/ and /api/instances/configurations/).
-   Verify cold and warm reads and native write invalidation on both versions.
+   stop and review a separate authorized change after drain. No live cache
+   deletion or configuration write is part of this acceptance. Verify cold
+   and warm reads and native write invalidation on both versions in the lab.
 5. Keep the relay paused with durable buffering and restrict ingress to the
    trusted relay. No development writes or delegation until legacy ORM exits.
    Verify active app, API instance, authenticated item, permissions, Admin,
