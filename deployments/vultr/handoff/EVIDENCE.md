@@ -101,3 +101,31 @@ start. After retirement route to the compatible overlay and drain the current
 owner before transferring roles. Require the applicable original gate,
 fresh route, access and ownership evidence and authorized review before
 resuming delivery. Never restart the retired legacy image.
+
+## Disposable server contract test
+
+In a clean development checkout of this supplement with the pinned API
+environment, local Docker and no API .env, run the following on an isolated
+lab host. No production endpoints, tokens or user input are accepted.
+
+```bash
+apps/api/.venv/bin/python deployments/vultr/handoff/functional.py
+```
+
+The test uses Git archives of the reviewed application and legacy revisions,
+reconstructs the four-file compatibility backend and creates a disposable
+stack. It exercises legacy to green, green to legacy, green to compatibility
+and compatibility to green. It uses generated signing keys, synthetic
+members, an in-memory mail backend and stubbed external Feishu responses.
+The callback, session store, signed API authentication and replay checks
+run in the application. The Admin permission tests inject synthetic principals
+at the view boundary. Only disposable instance settings are patched through
+the real view. Both cache entries must disappear before the peer reads them.
+
+This is supplemental source-level evidence. Cross-check against the
+independently verified immutable image inventories, installed packages and
+same-image rehearsal. It does not exercise an external identity provider,
+an Admin browser login, actual MCP client software, a live nonce or a public
+route. Never run the individual fixture or write operations against an
+existing deployment. Preserve only direction, outcome, versions and review
+metadata. A failed direction or incompatible image invalidates that evidence.
