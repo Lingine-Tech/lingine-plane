@@ -13,9 +13,10 @@ from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from plane.app.github import project_links
 from plane.app.permissions import ProjectEntityPermission
 from plane.app.views.base import BaseAPIView
-from plane.db.models import AgentRun, DevelopmentLink, Issue, IssueLink, ProjectMember, WorkspaceMember
+from plane.db.models import AgentRun, Issue, IssueLink, ProjectMember, WorkspaceMember
 
 ACTIVE = ("queued", "running", "waiting")
 
@@ -51,7 +52,9 @@ def branch(issue):
 
 
 def delegation_enabled(config):
-    return config.get("enable_delegation") is True and bool(config.get("runner_sha256"))
+    return (
+        not config.get("organization") and config.get("enable_delegation") is True and bool(config.get("runner_sha256"))
+    )
 
 
 def linked_pulls(issue, repos, artifacts):
@@ -89,7 +92,7 @@ class Development(BaseAPIView):
         enabled = delegation_enabled(config)
         if request.method != "GET" and not enabled:
             return Response(status=404)
-        repos = config["repos"]
+        repos = config["repos"].copy()
         issues = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id)
         if request.method == "POST":
             issues = issues.select_for_update(of=("self",))
@@ -98,8 +101,11 @@ class Development(BaseAPIView):
             return Response(status=403)
         runs = AgentRun.objects.filter(issue=issue).order_by("-created")
         if request.method == "GET":
-            links = DevelopmentLink.objects.filter(project=issue.project, repo__in=repos)
+            links = project_links(issue.project, config)
             direct = list(links.filter(issues__contains=[issue.sequence_id]).order_by("-revision")[:200])
+            for link in direct:
+                if "full_name" in link.data:
+                    repos[str(link.repo)] = {"name": link.data["full_name"]}
             related = Q(pk__in=[])
             for link in direct:
                 related |= Q(repo=link.repo, data__kind="ci", data__sha=link.data["sha"])
@@ -107,7 +113,7 @@ class Development(BaseAPIView):
                     related |= Q(repo=link.repo, data__kind="review", data__number=link.data["number"])
             artifacts = []
             for link in direct + list(links.filter(related).order_by("-revision")[:200]):
-                name = repos[str(link.repo)]["name"]
+                name = link.data.get("full_name") or repos[str(link.repo)]["name"]
                 artifacts.append(
                     dict(**link.data, key=link.key, repo=name, url=f"https://github.com/{name}/{link.data['path']}")
                 )

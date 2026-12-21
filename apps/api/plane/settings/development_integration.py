@@ -16,7 +16,17 @@ def project_bindings(raw):
         repositories = set()
         credentials = set()
         for key, config in projects.items():
-            if str(UUID(key)) != key or not config["repos"]:
+            org = config.get("organization")
+            if "organization" in config and (
+                not isinstance(org, dict)
+                or type(org.get("id")) is not int
+                or org["id"] < 1
+                or not re.fullmatch("[A-Za-z0-9-]+", org["login"])
+                or config.get("enable_delegation")
+                or config.get("runner_sha256")
+            ):
+                raise ValueError
+            if str(UUID(key)) != key or (not config["repos"] and not org):
                 raise ValueError
             for repo, binding in config["repos"].items():
                 if binding.get("webhook") == "repository":

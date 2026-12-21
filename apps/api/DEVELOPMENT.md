@@ -33,7 +33,27 @@ The GitHub receiver and optional web delegation are off by default. The existing
 
 Each repository may map to one project. Choose projects whose active members may see repository metadata. No separate GitHub membership check is performed. Restrict access to the database and backups. The API stores delivery hashes, artifact metadata, delegation snapshots and run events. Plan retention and deletion before enabling the feature. Removing a binding stops new intake and hides its artifacts but does not erase historical run messages.
 
-## Reuse an existing organization webhook
+## Organization-wide PR forwarding
+
+Enable only the intended Plane project UUIDs in `DEVELOPMENT_PROJECTS`. Keep existing `repos` for historical links, or use an empty object. Add this project-level configuration on the receiver and the API serving the development panel.
+
+```json
+{
+  "00000000-0000-4000-8000-000000000001": {
+    "organization": { "id": 9, "login": "example" },
+    "repos": {},
+    "link_only": true
+  }
+}
+```
+
+1. Use the existing private HTTPS receiver. Set `DEVELOPMENT_ORG_SECRET_9` on the relay and receiver to an independent random 32-byte value encoded as hex. Keep GitHub, App and repository keys separate. No new migrations or runner credentials are needed.
+2. After GitHub verification, forward only new `pull_request` deliveries to `POST /api/development/github/organizations/9/` using the raw bytes, original event and delivery headers, and a fresh HMAC as described below. Switch off parallel repository forwarding for these PRs. Do not replay history. The signed organization and base repository must agree with the destination. Same-repository PRs qualify even in organization-owned forks. External heads in private repositories are link-only. Public repositories require a same-repository head and OWNER, MEMBER or COLLABORATOR author association.
+3. Verify the authenticated `GET /api/workspaces/<slug>/projects/<project_id>/issues/<issue_id>/development/` on a matching issue. Existing project and workspace checks still apply. Keys come from the head branch, title or body. Matching uses the project identifier and actual issue sequence. The receiver stores no new records for unrelated PRs. Signed body digests suppress retries. PR update time orders changes, with merged, closed, open and draft in descending priority for ties. Same-second edits at equal priority keep the first version.
+4. Pre-create In Progress, Review and 待测试 in the started group. Set `link_only` to false for state changes. Organization mode disables delegation and replaces legacy state rules. Open PRs take priority over drafts across repositories. Only merges to dev, main or each repository's default branch qualify for 待测试. Closing without merging leaves state alone. An edit removes stale references and recalculates remaining active links. Missing target states leave links intact. Manual moves away from the last recorded automation state suspend changes until the state matches again. Terminal, triage, archived and draft issues are protected.
+5. Set `link_only` back to true to stop state changes while retaining cards. To roll back fully, stop forwarding, remove the organization option and secret, and reload the previous configuration. Dynamic repositories disappear from the panel. Existing database writes remain.
+
+## Reuse an existing organization webhook for selected repositories
 
 Use the existing trusted receiver as a relay. Skip the direct webhook setup below. Apply migrations and configure the API with one project per repository in `DEVELOPMENT_PROJECTS`. Leave delegation disabled.
 

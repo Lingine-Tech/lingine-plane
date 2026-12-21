@@ -5,12 +5,23 @@
 import hashlib
 import hmac
 import json
+import os
 import secrets
 
 import pytest
 
 from plane.app.github import references, target_state
-from plane.db.models import AgentRun, DevelopmentLink, Issue, IssueAssignee, IssueLink, Project, ProjectMember, State
+from plane.db.models import (
+    AgentRun,
+    DevelopmentLink,
+    GitHubDelivery,
+    Issue,
+    IssueAssignee,
+    IssueLink,
+    Project,
+    ProjectMember,
+    State,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -493,3 +504,202 @@ def test_link_only_pr_lifecycle(setup, settings, api_client, monkeypatch, refere
     deliver(2, "closed", "merged")
     deliver(6, "open", "merged")
     assert DevelopmentLink.objects.get().issues == [issue.sequence_id]
+
+
+@pytest.fixture
+def organization(setup, settings, api_client, monkeypatch):
+    issue, panel, _ = setup
+    config = settings.DEVELOPMENT_PROJECTS[str(issue.project_id)]
+    config.pop("enable_delegation")
+    config.pop("runner_sha256")
+    config.update(organization={"id": 9, "login": "example"})
+    for name in ["In Progress", "Review", "待测试"]:
+        State.objects.create(project=issue.project, name=name, group="started")
+    secret = secrets.token_hex(32)
+    monkeypatch.setenv("DEVELOPMENT_ORG_SECRET_9", secret)
+
+    def send(
+        repo,
+        revision,
+        status="open",
+        *,
+        title="EX-1",
+        branch="work",
+        body=None,
+        base="dev",
+        default="main",
+        head=None,
+        private=True,
+        author="MEMBER",
+        owner=9,
+        org=9,
+        base_id=None,
+        name=None,
+        signature=secret,
+        expected=204,
+        event="pull_request",
+        number=7,
+    ):
+        payload = dict(
+            repository=dict(
+                id=repo,
+                owner=dict(id=owner),
+                full_name=name or f"example/repo{repo}",
+                default_branch=default,
+                private=private,
+                fork=True,
+            ),
+            organization=dict(id=org),
+            pull_request=dict(
+                number=number,
+                title=title,
+                body=body,
+                author_association=author,
+                head=dict(ref=branch, sha="a" * 40, repo=dict(id=head or repo)),
+                base=dict(ref=base, repo=dict(id=base_id or repo)),
+                state="closed" if status in ("closed", "merged") else "open",
+                draft=status == "draft",
+                merged=status == "merged",
+                updated_at=f"2026-01-01T00:00:{revision:02d}Z",
+            ),
+        )
+        raw = json.dumps(payload, ensure_ascii=False).encode()
+        response = api_client.post(
+            "/api/development/github/organizations/9/",
+            raw,
+            content_type="application/json",
+            HTTP_X_GITHUB_EVENT=event,
+            HTTP_X_GITHUB_DELIVERY=secrets.token_hex(16),
+            HTTP_X_HUB_SIGNATURE_256="sha256=" + hmac.new(signature.encode(), raw, "sha256").hexdigest(),
+        )
+        assert response.status_code == expected
+        issue.refresh_from_db()
+        return issue.state.name
+
+    return issue, panel, config, send
+
+
+def test_organization_panel_and_aggregation(organization, api_client):
+    issue, panel, config, send = organization
+    assert send(3, 1, "draft", title="", branch="feature/ex-1") == "In Progress"
+    assert send(4, 2, title="", body="修复 EX-1", private=False) == "Review"
+    assert send(3, 3, "draft") == "Review"
+    assert send(4, 4, "merged", base="v2", default="v2") == "In Progress"
+    assert send(3, 5, name="example/new") == "Review"
+    assert send(3, 6, "merged", name="example/new", base="master", default="master") == "待测试"
+    updated = issue.updated_at
+    assert send(3, 6, "merged", name="example/new", base="master", default="master") == "待测试"
+    assert send(3, 4) == "待测试"
+    assert send(3, 7) == "待测试"
+    assert issue.updated_at == updated and not issue.completed_at
+    panel_data = api_client.get(panel).json()
+    assert not panel_data["enabled"] and set(config["repos"]) == {"1", "2"}
+    assert {card["url"] for card in panel_data["artifacts"]} == {
+        "https://github.com/example/new/pull/7",
+        "https://github.com/example/repo4/pull/7",
+    }
+    assert api_client.post(panel, {"action": "delegate"}, format="json").status_code == 404
+    assert send(5, 8, "draft") == "In Progress"
+    assert send(5, 9, "closed") == "In Progress"
+    assert send(5, 10) == "Review"
+    assert send(5, 11, "merged", base="release") == "Review"
+    assert send(6, 12, "merged", base="main") == "Review"
+    assert send(5, 13, "merged", title="removed", base="release") == "待测试"
+    assert send(6, 14, "merged", base="main") == "待测试"
+    assert send(5, 11, "merged", base="release") == "待测试"
+    assert len(api_client.get(panel).json()["artifacts"]) == 3
+
+
+def test_organization_scope(organization, settings, monkeypatch, api_client):
+    issue, panel, config, send = organization
+    for args in [
+        dict(owner=8),
+        dict(org=8),
+        dict(base_id=8),
+        dict(name="evil/repo"),
+        dict(name="example/.."),
+        dict(signature=settings.DEVELOPMENT_WEBHOOK_SECRET),
+    ]:
+        send(3, 1, expected=403, **args)
+    send(3, 1, event="push")
+    send(3, 1, title="XX-1 aEX-1 EX-2 EX-1A")
+    send(3, 1, private=False, author="NONE")
+    send(3, 1, private=False, head=6)
+    assert not DevelopmentLink.objects.exists() and not GitHubDelivery.objects.exists()
+    assert send(3, 2, head=6) == "Todo"
+    assert send(4, 2) == "Review"
+    assert send(4, 3, "merged") == "待测试"
+    config["link_only"] = True
+    assert send(5, 4) == "待测试"
+    assert len(api_client.get(panel).json()["artifacts"]) == 3
+    monkeypatch.setenv("DEVELOPMENT_REPO_SECRET_1", os.environ["DEVELOPMENT_ORG_SECRET_9"])
+    send(5, 5, expected=404)
+    config.pop("organization")
+    send(5, 6, expected=404)
+    assert not api_client.get(panel).json()["artifacts"]
+
+
+@pytest.mark.parametrize("group", ["completed", "cancelled", "triage", "started", "unstarted", "archived"])
+def test_organization_manual_and_terminal(organization, group):
+    issue, _, _, send = organization
+    assert send(3, 1) == "Review"
+    if group == "archived":
+        Issue.objects.filter(pk=issue.pk).update(archived_at="2026-01-01")
+    else:
+        state = State.objects.create(project=issue.project, name="Manual", group=group)
+        Issue.objects.filter(pk=issue.pk).update(state=state)
+    before = Issue.objects.filter(pk=issue.pk).values().get()
+    send(3, 2, "merged")
+    assert Issue.objects.filter(pk=issue.pk).values().get() == before
+
+
+def test_organization_atomic_retry(organization, monkeypatch):
+    issue, _, _, send = organization
+    with monkeypatch.context() as patch:
+
+        def fail(*args, **kwargs):
+            raise RuntimeError("write failed")
+
+        patch.setattr(Issue, "save", fail)
+        with pytest.raises(RuntimeError, match="write failed"):
+            send(3, 1)
+    assert not DevelopmentLink.objects.exists()
+    assert send(3, 1) == "Review"
+    State.objects.filter(project=issue.project, name="待测试").update(group="completed")
+    assert send(3, 2, "merged") == "Review"
+    assert issue.completed_at is None
+
+
+def test_organization_explicit_config():
+    from django.core.exceptions import ImproperlyConfigured
+    from plane.settings.development_integration import project_bindings
+
+    key = "00000000-0000-4000-8000-000000000001"
+    org = {"id": 9, "login": "example"}
+    config = {"repos": {}, "organization": org}
+    assert project_bindings(json.dumps({key: config}))[key] == config
+    for bad in [
+        {"repos": {}},
+        dict(config, enable_delegation=True),
+        dict(config, organization=dict(org, id=True)),
+        dict(config, organization=dict(org, login="a/b")),
+    ]:
+        with pytest.raises(ImproperlyConfigured):
+            project_bindings(json.dumps({key: bad}))
+
+
+def test_organization_legacy_panel_and_permissions(organization, api_client):
+    issue, panel, config, send = organization
+    DevelopmentLink.objects.create(
+        project=issue.project,
+        repo=1,
+        key="pr/7",
+        revision="2025",
+        issues=[1],
+        data=dict(kind="pr", number=7, trusted=True, status="open", path="pull/7", sha="a" * 40, base="dev"),
+    )
+    assert send(4, 1, "merged") == "Review"
+    assert {item["repo"] for item in api_client.get(panel).json()["artifacts"]} == {"example/repo1", "example/repo4"}
+    assert send(1, 2, "merged") == "待测试"
+    ProjectMember.objects.filter(project=issue.project).update(is_active=False)
+    assert api_client.get(panel).status_code in (403, 404)
