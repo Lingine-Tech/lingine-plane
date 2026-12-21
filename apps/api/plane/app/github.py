@@ -172,7 +172,17 @@ def github(request, repository_id=None):
     secret = app_secret
     if repository_id is not None:
         secret = os.environ.get(f"DEVELOPMENT_REPO_SECRET_{repository_id}", "")
-        if not repository_id or secret == app_secret:
+        if (
+            not repository_id
+            or secret == app_secret
+            or any(
+                other != str(repository_id)
+                and binding.get("webhook") == "repository"
+                and os.environ.get(f"DEVELOPMENT_REPO_SECRET_{other}") == secret
+                for project in settings.DEVELOPMENT_PROJECTS.values()
+                for other, binding in project["repos"].items()
+            )
+        ):
             return HttpResponse(status=404)
     if len(secret) < 32:
         return HttpResponse(status=404)
@@ -192,27 +202,28 @@ def github(request, repository_id=None):
                 return HttpResponse(status=403)
         elif type(p["installation"]["id"]) is not int:
             return HttpResponse(status=400)
-        with transaction.atomic():
-            if not GitHubDelivery.objects.get_or_create(digest=hashlib.sha256(request.body).hexdigest())[1]:
-                return HttpResponse(status=204)
-            for project_id, config in sorted(settings.DEVELOPMENT_PROJECTS.items()):
-                binding = config["repos"].get(str(repo))
-                if (
-                    binding
-                    and (
-                        binding.get("webhook") == "repository"
-                        if repository_id is not None
-                        else binding.get("installation") == p["installation"]["id"]
-                    )
-                    and binding["name"].lower() == p["repository"]["full_name"].lower()
-                ):
-                    project = Project.objects.select_for_update().filter(pk=project_id, archived_at=None).first()
-                    if project:
-                        ingest(project, repo, event, p, config)
-                        return HttpResponse(status=204)
-            transaction.set_rollback(True)
+        for project_id, config in settings.DEVELOPMENT_PROJECTS.items():
+            binding = config["repos"].get(str(repo))
+            if not binding or binding["name"].lower() != p["repository"]["full_name"].lower():
+                continue
             if repository_id is not None:
-                return HttpResponse(status=403)
+                if binding.get("webhook") != "repository":
+                    continue
+                if "organization_id" in binding:
+                    organization = (p.get("organization") or {}).get("id")
+                    if type(organization) is not int or organization != binding["organization_id"]:
+                        return HttpResponse(status=403)
+            elif binding.get("installation") != p["installation"]["id"]:
+                continue
+            with transaction.atomic():
+                project = Project.objects.select_for_update().filter(pk=project_id, archived_at=None).first()
+                if not project:
+                    break
+                # Header IDs are unsigned. Deduplicate only after authenticating the body and its destination.
+                digest = hashlib.sha256(request.body).hexdigest()
+                if GitHubDelivery.objects.get_or_create(digest=digest)[1]:
+                    ingest(project, repo, event, p, config)
+                return HttpResponse(status=204)
     except (KeyError, ValueError, TypeError, AttributeError):
         return HttpResponse(status=400)
-    return HttpResponse(status=204)
+    return HttpResponse(status=403 if repository_id is not None else 204)

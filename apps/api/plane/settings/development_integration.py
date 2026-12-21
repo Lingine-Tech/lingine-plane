@@ -20,10 +20,16 @@ def project_bindings(raw):
                 raise ValueError
             for repo, binding in config["repos"].items():
                 if binding.get("webhook") == "repository":
-                    if "installation" in binding:
+                    organization = binding.get("organization_id")
+                    if "installation" in binding or (
+                        "organization_id" in binding and (type(organization) is not int or organization < 1)
+                    ):
                         raise ValueError
                 elif (
-                    "webhook" in binding or type(binding.get("installation")) is not int or binding["installation"] < 1
+                    "webhook" in binding
+                    or "organization_id" in binding
+                    or type(binding.get("installation")) is not int
+                    or binding["installation"] < 1
                 ):
                     raise ValueError
                 if (

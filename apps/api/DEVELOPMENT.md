@@ -33,6 +33,39 @@ The GitHub receiver and optional web delegation are off by default. The existing
 
 Each repository may map to one project. Choose projects whose active members may see repository metadata. No separate GitHub membership check is performed. Restrict access to the database and backups. The API stores delivery hashes, artifact metadata, delegation snapshots and run events. Plan retention and deletion before enabling the feature. Removing a binding stops new intake and hides its artifacts but does not erase historical run messages.
 
+## Reuse an existing organization webhook
+
+Use the existing trusted receiver as a relay. Skip the direct webhook setup below. Apply migrations and configure the API with one project per repository in `DEVELOPMENT_PROJECTS`. Leave delegation disabled.
+
+```json
+{
+  "00000000-0000-4000-8000-000000000001": {
+    "repos": { "101": { "name": "example/client", "webhook": "repository", "organization_id": 9 } },
+    "open": "Review",
+    "merged": { "dev": "待测试" }
+  }
+}
+```
+
+Pin the numeric organization ID for organization traffic. Plane checks it against the signed `organization.id` when configured. Repository mode requires the exact numeric repository ID, matching owner/name (case-insensitive) and absence of the `installation` field. Keep App deliveries on the App endpoint with their installation binding.
+
+1. Verify GitHub's original signature over the raw bytes at the relay. Allowlist the organization, repository ID and full name. Queue the event independently before notification filtering. Keep destinations fixed in trusted configuration.
+2. Generate a separate random 32-byte secret encoded as hex for each repository. Inject the same hex string into the relay and API (`DEVELOPMENT_REPO_SECRET_101` for repository 101). Keep the organization and App secrets separate. Reload API instances before enabling forwarding. Reusing another configured repository key disables both repository routes.
+3. Permit only HTTPS `POST /api/development/github/repositories/101/` from the relay. Send the unchanged JSON bytes with `Content-Type: application/json`, original `X-GitHub-Event` and `X-GitHub-Delivery`, and a fresh `X-Hub-Signature-256` equal to `sha256=` plus the lowercase hex HMAC-SHA256 of the bytes using the secret string as UTF-8. Forward only needed events from `push`, `pull_request`, `pull_request_review`, `check_run`, `workflow_run` and `status`. Avoid logging payloads, keys or signatures.
+4. Treat 204 as final, including duplicate bodies, ignored events and unmatched issue keys. Delivery IDs are for tracing. The signed body digest controls retries. Investigate 400 (malformed), 403 (signature or binding), 404 (disabled or wrong route) and other permanent 4xx errors. Retry timeouts, 429 and 5xx with bounded exponential backoff and jitter, respecting Retry-After. Preserve the bytes and delivery ID. To stop forwarding, disable the relay destination before withdrawing its key and mapping.
+
+### Isolated relay test
+
+From a clean `apps/api` without a local `.env`, run `uv sync` with the pinned uv version and start Docker. Run the following in a private shell. Give the local relay the same temporary secret via its environment.
+
+```sh
+lab=$(mktemp -d)
+export DEVELOPMENT_REPO_SECRET_101=$(openssl rand -hex 32)
+.venv/bin/python tools/development_lab.py --repo 101=example/client --organization-id 9 --ready "$lab/ready.json"
+```
+
+Each run uses separate containers, loopback ports and a new project. Repeat `--repo` with distinct keys to exercise multiple repositories. Wait for the ready file, then use its `origin` plus the repository path. Send a synthetic same-repository PR with `LAB-1` in its title. Check the seeded issue and delivery records via the reported `db_container`. Send SIGTERM to the script or press Ctrl-C to remove the ready file and stack. Unset temporary secrets and remove the empty directory.
+
 ## Repository webhook without an App installation
 
 Use a dedicated repository webhook only when the repository has no App installation for this integration. Configure exactly one project per numeric repository ID. Replace its App binding in `DEVELOPMENT_PROJECTS` with the following shape.

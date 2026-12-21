@@ -355,6 +355,71 @@ def test_repository_binding_requires_explicit_mode():
         return project_bindings(json.dumps({str(uuid4()): {"repos": {"1": {"name": "example/project", **extra}}}}))
 
     assert binding(webhook="repository")
-    for invalid in ({}, {"webhook": "repository", "installation": 1}, {"webhook": "unknown"}):
+    assert binding(webhook="repository", organization_id=9)
+    for value in (0, -1, True, "9", None):
+        with pytest.raises(ImproperlyConfigured):
+            binding(webhook="repository", organization_id=value)
+    for invalid in (
+        {},
+        {"webhook": "repository", "installation": 1},
+        {"webhook": "unknown"},
+        {"installation": 1, "organization_id": 9},
+    ):
         with pytest.raises(ImproperlyConfigured):
             binding(**invalid)
+
+
+def test_organization_relay_authenticates_before_dedup(setup, settings, monkeypatch, api_client):
+    from plane.db.models import GitHubDelivery
+
+    issue, panel, _ = setup
+    bindings = settings.DEVELOPMENT_PROJECTS[str(issue.project_id)]["repos"]
+    keys = {1: secrets.token_hex(32), 2: secrets.token_hex(32)}
+    for repo, key in keys.items():
+        bindings[str(repo)] = dict(name=f"example/repo{repo}", webhook="repository", organization_id=9)
+        monkeypatch.setenv(f"DEVELOPMENT_REPO_SECRET_{repo}", key)
+
+    def relay(revision, *, repo=1, organization=9, secret=None, merged=False, delivery="first", changed=False):
+        payload = dict(
+            organization=dict(id=organization),
+            repository=dict(id=repo, full_name=f"example/repo{repo}"),
+            action="closed" if merged else "opened",
+            pull_request=dict(
+                number=7,
+                title="EX-1 中文",
+                state="closed" if merged else "open",
+                merged=merged,
+                updated_at=revision,
+                head=dict(ref="feature", sha="b" * 40, repo=dict(id=repo)),
+                base=dict(ref="dev"),
+            ),
+        )
+        raw = json.dumps(payload, ensure_ascii=False, indent=1).encode()
+        sig = "sha256=" + hmac.new((secret or keys[repo]).encode(), raw, "sha256").hexdigest()
+        return api_client.post(
+            f"/api/development/github/repositories/{repo}/",
+            raw + (b" " if changed else b""),
+            content_type="application/json",
+            HTTP_X_HUB_SIGNATURE_256=sig,
+            HTTP_X_GITHUB_EVENT="pull_request",
+            HTTP_X_GITHUB_DELIVERY=delivery,
+        ).status_code
+
+    assert relay("2026", organization=10) == 403
+    assert relay("2026", secret=keys[2]) == 403
+    assert relay("2026", changed=True) == 403
+    assert not GitHubDelivery.objects.exists()
+    assert relay("2026") == relay("2026", delivery="retry") == 204
+    assert GitHubDelivery.objects.count() == 1
+    bindings["1"]["organization_id"] = 10
+    assert relay("2026") == 403
+    bindings["1"]["organization_id"] = 9
+    monkeypatch.setenv("DEVELOPMENT_REPO_SECRET_2", keys[1])
+    assert relay("2026") == 404
+    monkeypatch.setenv("DEVELOPMENT_REPO_SECRET_2", keys[2])
+    assert relay("2027", merged=True) == relay("2025", delivery="late") == 204
+    assert DevelopmentLink.objects.get().data["status"] == "merged"
+    assert relay("2026", repo=2, delivery="other") == 204
+    assert DevelopmentLink.objects.count() == 2
+    assert not AgentRun.objects.exists()
+    assert len(api_client.get(panel).json()["artifacts"]) == 2
