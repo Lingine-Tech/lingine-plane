@@ -299,3 +299,62 @@ def test_cross_project_denied(setup, api_client, settings, workspace):
         == 403
     )
     assert not AgentRun.objects.exists()
+
+
+def test_repository_hook_is_separate_from_app(setup, settings, api_client, monkeypatch):
+    issue, panel, _ = setup
+    repo_secret = secrets.token_hex(32)
+    monkeypatch.setenv("DEVELOPMENT_REPO_SECRET_1", repo_secret)
+    repos = settings.DEVELOPMENT_PROJECTS[str(issue.project_id)]["repos"]
+    app_path = "/api/development/github/"
+    path = app_path + "repositories/1/"
+    body = dict(
+        repository=dict(id=1, full_name="example/repo1"),
+        action="opened",
+        pull_request=dict(
+            number=5,
+            title="EX-1",
+            state="open",
+            draft=True,
+            updated_at="2026-10-01T01:00:00Z",
+            head=dict(ref="test", sha="a" * 40, repo=dict(id=1)),
+            base=dict(ref="dev"),
+        ),
+    )
+
+    def send(url=path, secret=repo_secret, **extra):
+        raw = json.dumps(body | extra).encode()
+        sig = "sha256=" + hmac.new(secret.encode(), raw, "sha256").hexdigest()
+        return api_client.post(
+            url, raw, content_type="application/json", HTTP_X_HUB_SIGNATURE_256=sig, HTTP_X_GITHUB_EVENT="pull_request"
+        ).status_code
+
+    assert send() == 403
+    repos["1"] = dict(name="example/repo1", webhook="repository")
+    assert send(secret=settings.DEVELOPMENT_WEBHOOK_SECRET) == 403
+    assert send(app_path) == 403
+    assert send(app_path, settings.DEVELOPMENT_WEBHOOK_SECRET) == 400
+    assert send(installation=dict(id=1)) == 403
+    assert send(repository=dict(id=2, full_name="example/repo2")) == 403
+    assert send(repository=dict(id=1, full_name="other/repo1")) == 403
+    assert not DevelopmentLink.objects.exists()
+    assert send() == send() == 204
+    assert DevelopmentLink.objects.count() == 1
+    result = api_client.get(panel).json()
+    assert result["artifacts"][0]["status"] == "draft"
+    assert result["state_id"] == str(issue.state_id)
+    assert result["updated_at"] and result["completed_at"] is None
+
+
+def test_repository_binding_requires_explicit_mode():
+    from django.core.exceptions import ImproperlyConfigured
+    from plane.settings.development_integration import project_bindings
+    from uuid import uuid4
+
+    def binding(**extra):
+        return project_bindings(json.dumps({str(uuid4()): {"repos": {"1": {"name": "example/project", **extra}}}}))
+
+    assert binding(webhook="repository")
+    for invalid in ({}, {"webhook": "repository", "installation": 1}, {"webhook": "unknown"}):
+        with pytest.raises(ImproperlyConfigured):
+            binding(**invalid)

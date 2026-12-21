@@ -33,9 +33,29 @@ The GitHub receiver and optional web delegation are off by default. The existing
 
 Each repository may map to one project. Choose projects whose active members may see repository metadata. No separate GitHub membership check is performed. Restrict access to the database and backups. The API stores delivery hashes, artifact metadata, delegation snapshots and run events. Plan retention and deletion before enabling the feature. Removing a binding stops new intake and hides its artifacts but does not erase historical run messages.
 
+## Repository webhook without an App installation
+
+Use a dedicated repository webhook only when the repository has no App installation for this integration. Configure exactly one project per numeric repository ID. Replace its App binding in `DEVELOPMENT_PROJECTS` with the following shape.
+
+```json
+{
+  "00000000-0000-4000-8000-000000000001": {
+    "repos": { "101": { "name": "example/client", "webhook": "repository" } },
+    "open": "In Progress",
+    "merged": { "dev": "待测试" }
+  }
+}
+```
+
+Generate a fresh random secret of at least 32 bytes and inject it as `DEVELOPMENT_REPO_SECRET_101` using the repository ID suffix. Never reuse an App or another repository's secret. Reload the API. On a company-controlled HTTPS hostname allow only POST to the exact path `/api/development/github/repositories/101/` and deny other requests at the edge. The origin should listen only on loopback or a private network. Limit body size and request duration. Disable request body logging. Check that the wrong path and method return 404 at the edge and that a POST with a bad signature returns 403.
+
+Configure a new repository webhook with this URL, TLS verification, JSON content type and the corresponding secret. Subscribe only to pull requests for PR tracking. For a temporary test, additionally restrict the receiver to the disposable base and head refs. GitHub sends repository-wide events even if the receiver ignores unrelated branches. The receiver requires a matching signed repository ID and full name and rejects installation payloads. The App endpoint still requires the App secret and installation ID. A ping validates delivery but creates no artifact.
+
+For direct testing, open the authenticated work item before creating a draft PR. Keep the tab visible. Compare GitHub's delivery IDs, responses and timestamps to the receiver log and the transitions on the same page, then verify the stored PR state. A non-merged close updates the card without completing the work item. Delete the temporary hook first, verify the original hook list, then remove the test ingress and credentials. Close the disposable PR and delete its branches without merging. Do not use private payloads with external request capture services.
+
 ## Use the work item panel
 
-Copy a branch such as `feature/EX-42`. A branch or commit message associates a push. A head branch, title or body associates a PR. Use standalone keys, up to 50 per record. Reviews join by repository and PR number, checks by repository and commit SHA. The panel refreshes every ten seconds, showing the most recent 200 direct and 200 related records and, when explicitly enabled, ten runs. The issue header may need a reload after automation.
+Copy a branch such as `feature/EX-42`. A branch or commit message associates a push. A head branch, title or body associates a PR. Use standalone keys, up to 50 per record. Reviews join by repository and PR number, checks by repository and commit SHA. The visible panel schedules another read three seconds after each response. It shows up to 200 direct records and 200 related records plus mapped PR links and, when explicitly enabled, ten runs. Tabs pause while hidden or offline and request an immediate update on focus, visibility or reconnection. Readers of the same work item share a request in the same tab. The last reader leaving aborts any pending read. Temporary failures retain the last good result and back off exponentially from six to sixty seconds, respecting longer Retry-After headers. Access failures clear the panel. The workflow state and completion time are updated only from a newer server snapshot. The editor and its draft remain untouched.
 
 The receiver verifies HMAC-SHA256 and the installation, repository ID and name. A hash of the signed body deduplicates retries even if delivery headers change. A project lock serializes updates. Per-record revisions reject older snapshots. Merged PRs stay merged. At equal PR timestamps merged wins over closed, open and draft in that order. This is webhook-only ingestion. There is no historical backfill, GitHub API reconciliation or guarantee about events not yet delivered. Monitor failed deliveries and redeliver from GitHub.
 

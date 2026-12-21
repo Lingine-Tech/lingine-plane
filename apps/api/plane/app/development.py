@@ -114,6 +114,9 @@ class Development(BaseAPIView):
             artifacts.extend(linked_pulls(issue, repos, artifacts))
             return Response(
                 dict(
+                    state_id=issue.state_id,
+                    updated_at=issue.updated_at,
+                    completed_at=issue.completed_at,
                     branch=branch(issue),
                     repos={k: v["name"] for k, v in repos.items()},
                     enabled=enabled,

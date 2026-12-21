@@ -228,7 +228,9 @@ export const IssueMainContent = observer(function IssueMainContent(props: Props)
         <DevelopmentPanel
           key={issueId}
           editable={isEditable}
-          url={`/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/`}
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
+          issueId={issueId}
         />
       )}
       <IssueDetailWidgets

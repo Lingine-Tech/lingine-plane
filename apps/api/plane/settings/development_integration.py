@@ -19,13 +19,18 @@ def project_bindings(raw):
             if str(UUID(key)) != key or not config["repos"]:
                 raise ValueError
             for repo, binding in config["repos"].items():
+                if binding.get("webhook") == "repository":
+                    if "installation" in binding:
+                        raise ValueError
+                elif (
+                    "webhook" in binding or type(binding.get("installation")) is not int or binding["installation"] < 1
+                ):
+                    raise ValueError
                 if (
                     repo in repositories
                     or not re.fullmatch("[1-9][0-9]{0,17}", repo)
                     or not re.fullmatch("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", binding["name"])
                     or binding["name"].split("/")[1] in (".", "..")
-                    or type(binding["installation"]) is not int
-                    or binding["installation"] < 1
                 ):
                     raise ValueError
                 repositories.add(repo)

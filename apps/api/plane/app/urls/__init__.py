@@ -52,6 +52,7 @@ urlpatterns = [
 
 urlpatterns += [
     path("development/github/", github),
+    path("development/github/repositories/<int:repository_id>/", github),
     path("development/<uuid:project_id>/runner/", Runner.as_view()),
     path(
         "workspaces/<slug:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/development/", Development.as_view()

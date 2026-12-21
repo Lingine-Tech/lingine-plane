@@ -4,13 +4,14 @@
  * See the LICENSE file for details.
  */
 
-import { useState } from "react";
-import useSWR from "swr";
+import { useEffect, useState } from "react";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
+import { useProjectState } from "@/hooks/store/use-project-state";
 import { Button } from "@makeplane/propel/components/button";
 import { API_BASE_URL } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { APIService } from "@/services/api.service";
-import { controls } from "./development";
+import { controls, createPoller, newerState } from "./development";
 
 type Run = {
   id: string;
@@ -20,6 +21,9 @@ type Run = {
   events: { sequence: number; type: string; text: string }[];
 };
 type Panel = {
+  state_id: string | null;
+  updated_at: string;
+  completed_at: string | null;
   branch: string;
   enabled: boolean;
   repos: Record<string, string>;
@@ -38,17 +42,49 @@ type Panel = {
 class DevelopmentService extends APIService {}
 const service = new DevelopmentService(API_BASE_URL);
 
-export function DevelopmentPanel({ url, editable }: { url: string; editable: boolean }) {
+const panels = createPoller<Panel>(
+  async (url, signal) => (await service.get(url, {}, { signal, timeout: 12000 })).data
+);
+
+export function DevelopmentPanel({
+  workspaceSlug,
+  projectId,
+  issueId,
+  editable,
+}: {
+  workspaceSlug: string;
+  projectId: string;
+  issueId: string;
+  editable: boolean;
+}) {
+  const url = `/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/`;
+  const {
+    rootIssueStore: { issues },
+  } = useIssueDetail();
+  const states = useProjectState();
   const { t } = useTranslation();
   const [repo, setRepo] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const { data, mutate, error } = useSWR<Panel>(url, async (path: string) => (await service.get(path)).data, {
-    refreshInterval: (current) => (current?.branch ? 10000 : 0),
-    shouldRetryOnError: false,
-  });
-  if (!data?.branch || error) return null;
+  const [data, setData] = useState<Panel>();
+  useEffect(
+    () =>
+      panels.subscribe(url, (next) => {
+        setData(next);
+        if (!next?.branch) return;
+        const issue = issues.getIssueById(issueId);
+        if (!issue || !newerState(issue, next)) return;
+        const { state_id, updated_at, completed_at } = next;
+        if (state_id && !states.getStateById(state_id))
+          void states
+            .fetchProjectStates(workspaceSlug, projectId)
+            .catch((error: unknown) => console.warn("State refresh failed", error));
+        issues.updateIssue(issueId, { state_id, updated_at, completed_at });
+      }),
+    [url, issueId, projectId, workspaceSlug, issues, states]
+  );
+  if (!data?.branch) return null;
   const latest = data.runs[0];
   const mode = controls(latest?.status);
   const selected = repo || Object.keys(data.repos)[0];
@@ -62,7 +98,7 @@ export function DevelopmentPanel({ url, editable }: { url: string; editable: boo
       setNotice(t("error"));
     } finally {
       setBusy(false);
-      void mutate();
+      void panels.refresh(url);
     }
   }
   return (
@@ -93,10 +129,18 @@ export function DevelopmentPanel({ url, editable }: { url: string; editable: boo
             href={item.url}
             target="_blank"
             rel="noreferrer"
-            className="block truncate py-1 hover:underline"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-subtle py-2 hover:underline"
           >
-            {item.repo} · {item.kind} {item.number && "#" + item.number} {item.base && " → " + item.base} ·{" "}
-            <strong>{item.status}</strong> · {item.title}
+            <span className="text-secondary">{item.repo}</span>
+            <span className="font-medium">
+              {item.kind.toUpperCase()} {item.number && "#" + item.number} {item.base && " → " + item.base}
+            </span>
+            <strong
+              className={`rounded border border-subtle px-1.5 py-0.5 ${item.status === "open" ? "text-success-primary" : item.status === "closed" ? "text-danger-primary" : "text-secondary"}`}
+            >
+              {item.status}
+            </strong>
+            <span className="break-words">{item.title}</span>
           </a>
         ))}
       </div>

@@ -5,6 +5,7 @@
 import hashlib
 import hmac
 import json
+import os
 import re
 
 from django.conf import settings
@@ -166,8 +167,13 @@ def ingest(project, repo, event, p, config):
 
 @csrf_exempt
 @require_POST
-def github(request):
-    secret = settings.DEVELOPMENT_WEBHOOK_SECRET
+def github(request, repository_id=None):
+    app_secret = settings.DEVELOPMENT_WEBHOOK_SECRET
+    secret = app_secret
+    if repository_id is not None:
+        secret = os.environ.get(f"DEVELOPMENT_REPO_SECRET_{repository_id}", "")
+        if not repository_id or secret == app_secret:
+            return HttpResponse(status=404)
     if len(secret) < 32:
         return HttpResponse(status=404)
     expected = "sha256=" + hmac.new(secret.encode(), request.body, "sha256").hexdigest()
@@ -179,7 +185,13 @@ def github(request):
     try:
         p = json.loads(request.body)
         repo = p["repository"]["id"]
-        installation = p["installation"]["id"]
+        if type(repo) is not int or repo <= 0:
+            return HttpResponse(status=400)
+        if repository_id is not None:
+            if repo != repository_id or "installation" in p:
+                return HttpResponse(status=403)
+        elif type(p["installation"]["id"]) is not int:
+            return HttpResponse(status=400)
         with transaction.atomic():
             if not GitHubDelivery.objects.get_or_create(digest=hashlib.sha256(request.body).hexdigest())[1]:
                 return HttpResponse(status=204)
@@ -187,12 +199,20 @@ def github(request):
                 binding = config["repos"].get(str(repo))
                 if (
                     binding
-                    and binding["installation"] == installation
+                    and (
+                        binding.get("webhook") == "repository"
+                        if repository_id is not None
+                        else binding.get("installation") == p["installation"]["id"]
+                    )
                     and binding["name"].lower() == p["repository"]["full_name"].lower()
                 ):
                     project = Project.objects.select_for_update().filter(pk=project_id, archived_at=None).first()
                     if project:
                         ingest(project, repo, event, p, config)
+                        return HttpResponse(status=204)
+            transaction.set_rollback(True)
+            if repository_id is not None:
+                return HttpResponse(status=403)
     except (KeyError, ValueError, TypeError, AttributeError):
         return HttpResponse(status=400)
     return HttpResponse(status=204)
