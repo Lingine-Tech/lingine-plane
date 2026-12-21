@@ -423,3 +423,73 @@ def test_organization_relay_authenticates_before_dedup(setup, settings, monkeypa
     assert DevelopmentLink.objects.count() == 2
     assert not AgentRun.objects.exists()
     assert len(api_client.get(panel).json()["artifacts"]) == 2
+
+
+def test_link_only_requires_boolean():
+    from uuid import uuid4
+    from django.core.exceptions import ImproperlyConfigured
+    from plane.settings.development_integration import project_bindings
+
+    project = str(uuid4())
+
+    def binding(value):
+        config = {"repos": {"1": {"name": "example/repo", "installation": 1}}, "link_only": value}
+        return project_bindings(json.dumps({project: config}))[project]
+
+    for flag in (True, False):
+        assert binding(flag)["link_only"] is flag
+    for invalid in ("true", "false", 1, 0, None, [], {}):
+        with pytest.raises(ImproperlyConfigured):
+            binding(invalid)
+
+
+@pytest.mark.parametrize("reference", ["body", "title", "branch"])
+def test_link_only_pr_lifecycle(setup, settings, api_client, monkeypatch, reference):
+    issue, panel, _ = setup
+    config = settings.DEVELOPMENT_PROJECTS[str(issue.project_id)]
+    config.update(link_only=True, open="Review", merged={"dev": "待测试"})
+    config["repos"]["1"] = dict(name="example/repo1", webhook="repository", organization_id=9)
+    secret = secrets.token_hex(32)
+    monkeypatch.setenv("DEVELOPMENT_REPO_SECRET_1", secret)
+    State.objects.create(project=issue.project, name="Review", group="started")
+    original = Issue.objects.filter(pk=issue.pk).values().get()
+    states = set(State.objects.filter(project=issue.project).values_list("pk", flat=True))
+    key = f"EX-{issue.sequence_id}"
+
+    def deliver(revision, status, expected):
+        pr = dict(
+            number=7,
+            title=key if reference == "title" else "Feature",
+            body=f"Related to {key}" if reference == "body" else None,
+            head=dict(ref=f"feature/{key}" if reference == "branch" else "feature", sha="a" * 40, repo=dict(id=1)),
+            base=dict(ref="dev"),
+            state="closed" if status in ("closed", "merged") else "open",
+            draft=status == "draft",
+            merged=status == "merged",
+            updated_at=f"2026-01-01T00:00:0{revision}Z",
+        )
+        raw = json.dumps(
+            dict(repository=dict(id=1, full_name="example/repo1"), organization=dict(id=9), pull_request=pr)
+        ).encode()
+        response = api_client.post(
+            "/api/development/github/repositories/1/",
+            raw,
+            content_type="application/json",
+            HTTP_X_GITHUB_EVENT="pull_request",
+            HTTP_X_HUB_SIGNATURE_256="sha256=" + hmac.new(secret.encode(), raw, "sha256").hexdigest(),
+        )
+        assert response.status_code == 204
+        response = api_client.get(panel)
+        assert response.status_code == 200
+        (card,) = response.json()["artifacts"]
+        assert card["kind"] == "pr" and card["status"] == expected
+        assert card["url"] == "https://github.com/example/repo1/pull/7"
+        assert Issue.objects.filter(pk=issue.pk).values().get() == original
+        assert set(State.objects.filter(project=issue.project).values_list("pk", flat=True)) == states
+
+    for revision, status in enumerate(("draft", "open", "closed", "open", "merged"), 1):
+        deliver(revision, status, status)
+    deliver(5, "merged", "merged")
+    deliver(2, "closed", "merged")
+    deliver(6, "open", "merged")
+    assert DevelopmentLink.objects.get().issues == [issue.sequence_id]

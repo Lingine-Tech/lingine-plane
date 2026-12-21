@@ -138,6 +138,8 @@ def ingest(project, repo, event, p, config):
         DevelopmentLink.objects.update_or_create(
             project=project, repo=repo, key=key, defaults=dict(revision=revision, issues=issues, data=data)
         )
+    if config.get("link_only") is True:
+        return
     for issue in Issue.issue_objects.select_for_update(of=("self",)).filter(project=project, sequence_id__in=changed):
         pulls = list(
             links.filter(
