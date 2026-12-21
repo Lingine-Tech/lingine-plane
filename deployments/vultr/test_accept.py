@@ -299,7 +299,8 @@ class AcceptanceTests(unittest.TestCase):
             "hash",
         )
         source["apple_double"] = {}
-        result = dict(source, roles=roles, backend="hash", **assets)
+        source["inventory"] = {"fallback": "full"}
+        result = dict(source, roles=roles, backend="hash", inventory="full", **assets)
 
         def check():
             accept.compare_runtime(
@@ -309,6 +310,7 @@ class AcceptanceTests(unittest.TestCase):
         check()
         for change in (
             {"backend": "green"},
+            {"inventory": "changed"},
             {"apple_double": {"extra": "hash"}},
             {"roles": dict(roles, beat=[2])},
             {"migrations_lockfile.txt": "stale"},
@@ -324,7 +326,7 @@ class InventoryTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
         self.root = self.folder / "plane"
-        for key in runtime.SIDECARS:
+        for key in runtime.SIDECARS - runtime.DIRECTORY_SIDECARS:
             path = self.root / key
             path.parent.mkdir(parents=True, exist_ok=True)
             path.with_name(path.name[2:]).write_bytes(b"pass\n")
@@ -354,19 +356,28 @@ class InventoryTests(unittest.TestCase):
         clean = runtime.inventory(self.root, "green", {})
         self.assertEqual(len(clean), 4)
         for role in accept.ROLES:
-            self.assertEqual(
-                accept.expected_inventory(self.root, role, {}), runtime.digest(clean)
-            )
+            self.assertEqual(accept.expected_inventory(self.root, role, {}), clean)
         for role in ("old", "fallback"):
             expected = accept.expected_inventory(self.root, role, self.group)
-            self.assertEqual(expected, runtime.digest({**clean, **self.group}))
+            self.assertEqual(expected, {**clean, **self.group})
+            self.assertEqual(len(expected), 12)
+            self.assertEqual(
+                runtime.python_digest(expected),
+                runtime.digest(
+                    {
+                        **clean,
+                        **{k: v for k, v in self.group.items() if k.endswith(".py")},
+                    }
+                ),
+            )
+            self.assertNotEqual(
+                runtime.python_digest(expected), runtime.digest(expected)
+            )
             with self.assertRaises(RuntimeError):
                 runtime.inventory(self.root, role, self.group)
         self.populate()
         for role in ("old", "fallback"):
-            self.assertEqual(
-                runtime.digest(runtime.inventory(self.root, role, self.group)), expected
-            )
+            self.assertEqual(runtime.inventory(self.root, role, self.group), expected)
             with self.assertRaises(RuntimeError):
                 runtime.inventory(self.root, role, {})
             with self.assertRaises(RuntimeError):
@@ -375,9 +386,7 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 runtime.inventory(self.root, "green", group)
         (self.root / "extra.py").write_text("pass")
-        self.assertNotEqual(
-            runtime.digest(runtime.inventory(self.root, "old", self.group)), expected
-        )
+        self.assertNotEqual(runtime.inventory(self.root, "old", self.group), expected)
 
     def test_reject_mutation_partial_extra_and_links(self):
         self.populate()
@@ -401,6 +410,51 @@ class InventoryTests(unittest.TestCase):
         self.path.write_bytes(self.data)
         (self.root / "._unknown.py").write_bytes(self.data)
         reject()
+
+    def test_directory_targets_and_ancestors(self):
+        for target in ("api/middleware", "api", "settings", "authentication"):
+            path = self.root / target
+            moved = self.folder / "original"
+            path.rename(moved)
+            for kind in ("missing", "file", "symlink"):
+                if kind == "file":
+                    path.write_text("not a directory")
+                if kind == "symlink":
+                    path.symlink_to(moved, target_is_directory=True)
+                with (
+                    self.subTest(target=target, kind=kind),
+                    self.assertRaises((RuntimeError, OSError)),
+                ):
+                    accept.expected_inventory(self.root, "old", self.group)
+                if kind != "missing":
+                    path.unlink()
+            moved.rename(path)
+        self.populate()
+        path = self.root / "api"
+        path.rename(self.folder / "original")
+        path.symlink_to(self.folder / "original", target_is_directory=True)
+        with self.assertRaises(RuntimeError):
+            runtime.inventory(self.root, "fallback", self.group)
+
+    def test_exact_eight_only(self):
+        self.assertEqual(len(self.group), 8)
+        self.populate()
+        for key in self.group:
+            partial = self.group.copy()
+            partial.pop(key)
+            with self.assertRaises(RuntimeError):
+                runtime.inventory(self.root, "old", partial)
+            path = self.root / key
+            path.unlink()
+            with self.assertRaises(RuntimeError):
+                runtime.inventory(self.root, "old", self.group)
+            path.write_bytes(self.data)
+        four = {k: v for k, v in self.group.items() if k.endswith(".py")}
+        with self.assertRaises(RuntimeError):
+            runtime.inventory(self.root, "old", four)
+        (self.root / "._extra").write_bytes(self.data)
+        with self.assertRaises(RuntimeError):
+            runtime.inventory(self.root, "old", self.group)
 
     def test_invalid_structure_even_with_matching_hash(self):
         for offset in (

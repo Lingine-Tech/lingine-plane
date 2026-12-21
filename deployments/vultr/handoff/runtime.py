@@ -36,7 +36,10 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-SIDECARS = frozenset(
+DIRECTORY_SIDECARS = frozenset(
+    ("._api", "._authentication", "._settings", "api/._middleware")
+)
+SIDECARS = DIRECTORY_SIDECARS | frozenset(
     (
         "api/middleware/._api_authentication.py",
         "authentication/._feishu.py",
@@ -95,9 +98,29 @@ def read_regular(path):
         return data
 
 
+def validate_companions(root, approved):
+    require(stat.S_ISDIR(root.lstat().st_mode))
+    for key in approved:
+        sidecar = Path(key)
+        target = sidecar.with_name(sidecar.name[2:])
+        path = root
+        for component in target.parts[:-1]:
+            path = path / component
+            require(stat.S_ISDIR(path.lstat().st_mode))
+        info = (path / target.name).lstat()
+        if key in DIRECTORY_SIDECARS:
+            require(stat.S_ISDIR(info.st_mode))
+        else:
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
+
+
+def python_digest(hashes):
+    return digest({key: value for key, value in hashes.items() if key.endswith(".py")})
+
+
 def inventory(root, role, approved):
     validate_group(role, approved)
-    require(stat.S_ISDIR(root.lstat().st_mode))
+    validate_companions(root, approved)
     hashes = {}
     actual = {}
 
@@ -190,7 +213,8 @@ def runtime(role, approved):
         ),
     }
     hashes = inventory(Path("plane"), role, approved)
-    evidence["backend"] = digest(hashes)
+    evidence["backend"] = python_digest(hashes)
+    evidence["inventory"] = digest(hashes)
     evidence["apple_double"] = {k: hashes[k] for k in approved}
     evidence["manage.py"] = hashlib.sha256(Path("manage.py").read_bytes()).hexdigest()
     evidence["templates"] = digest(files("templates"))

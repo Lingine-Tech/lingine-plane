@@ -350,13 +350,8 @@ def approved_group(plan):
 def expected_inventory(root, role, group):
     hashes = runtime.inventory(root, role, {})
     runtime.validate_group(role, group)
-    for key in group:
-        path = Path(key)
-        require(
-            path.with_name(path.name[2:]).as_posix() in hashes,
-            "missing companion source",
-        )
-    return runtime.digest({**hashes, **group})
+    runtime.validate_companions(root, group)
+    return {**hashes, **group}
 
 
 def source_evidence(plan):
@@ -419,6 +414,7 @@ def source_evidence(plan):
         result = {
             "hashes": hashes,
             "apple_double": group,
+            "inventory": {},
             "migrations_lockfile.txt": SHA(
                 (src / "apps/api/migrations_lockfile.txt").read_bytes()
             ),
@@ -457,9 +453,9 @@ def source_evidence(plan):
                     (backend / path).write_bytes(
                         git("show", APP + ":apps/api/plane/" + path)
                     )
-            result[name] = expected_inventory(
-                backend, name, {} if name == "green" else group
-            )
+            hashes = expected_inventory(backend, name, {} if name == "green" else group)
+            result[name] = runtime.python_digest(hashes)
+            result["inventory"][name] = runtime.digest(hashes)
         return result
 
 
@@ -571,6 +567,9 @@ def compare_runtime(evidence, spec, source, name, owner):
     expected = {} if name == "green" else source["apple_double"]
     runtime.validate_group(name, expected)
     require(evidence["apple_double"] == expected, "AppleDouble evidence mismatch")
+    require(
+        evidence["inventory"] == source["inventory"][name], "full inventory mismatch"
+    )
     require(evidence["backend"] == source[name], "backend source mismatch")
     for key in ("manage.py", "templates"):
         require(evidence[key] == source[key], "backend entry or templates changed")

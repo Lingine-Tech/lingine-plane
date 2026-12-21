@@ -223,7 +223,7 @@ build records and a separate offline inspection of both immutable images
 with no mounts or network. Export and review layers, prove inheritance of the
 legacy layers, identify the source layer and exclude subsequent replacements,
 whiteouts and links. Compare each regular file with the independently approved
-bytes and record both full image IDs and all four full lowercase file SHA-256s.
+bytes and record both full image IDs and all eight full lowercase file SHA-256s.
 Keep the review and origin records private. Never generate approval from the
 containers being accepted. An AppleDouble record does not identify the packager
 or authenticate source authorship.
@@ -232,6 +232,10 @@ or authenticate source authorship.
 {
   "images": { "old": "sha256:<64 hex>", "fallback": "sha256:<64 hex>" },
   "files": {
+    "._api": "<64 hex>",
+    "._authentication": "<64 hex>",
+    "._settings": "<64 hex>",
+    "api/._middleware": "<64 hex>",
     "api/middleware/._api_authentication.py": "<64 hex>",
     "authentication/._feishu.py": "<64 hex>",
     "authentication/._urls.py": "<64 hex>",
@@ -245,8 +249,26 @@ complete group, with identical approved content at every path. The supported
 163-byte AppleDouble v2 record has empty FinderInfo, one 11-byte
 `com.apple.provenance` extended attribute and an empty resource fork.
 The full digest covers opaque attribute bytes too. Missing, extra, mixed,
-malformed or linked entries fail. Each entry participates in the full
-Python inventory and is retained in the protected baseline evidence.
+malformed or linked entries fail. Inspect all entries recursively, including
+hidden names without a Python suffix. The first four are regular companion
+files for real directories api, authentication, settings and api/middleware.
+No path component under plane may be a symlink. The remaining four must
+correspond to real single-link Python source files.
+
+Every gate checks each live role using the same scanner. The protected
+source record retains all eight individual hashes in apple_double, plus
+inventory by role for the union of Python files and the eight companions.
+The original per-role Python digest includes only paths ending in .py,
+including the four Python companions. Both digests must match. Legacy
+collectstatic may run on startup. Only green and fallback require the
+prebuilt collected-static asset inventory.
+
+A four-entry approval cannot be reused. In a fresh isolated launcher
+directory, repeat offline whole-layer review for all eight entries and
+their targets, regenerate the independently pinned private manifest and
+plan, then repeat prepare under FD 9. Check migrate, web, routed, active
+and fallback in order with their respective ownership and routing gates.
+Keep any earlier failed rehearsal and frozen state separate.
 
 Install that independently reviewed file inside a root-only directory as
 a root-owned regular file mode 0600. Compare `sha256sum /root/approved.json`
