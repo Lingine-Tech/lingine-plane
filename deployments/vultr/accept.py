@@ -21,6 +21,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -264,6 +265,132 @@ def health(plan, live, target, proxy=False):
             )
 
 
+def protected_file(path):
+    info = path.lstat()
+    require(
+        path.is_absolute() and info.st_uid == 0 and not info.st_mode & 0o077,
+        "expected protected root-only file",
+    )
+    return runtime.read_regular(path)
+
+
+def validate_organization(plan, spec):
+    org = spec["organization"]
+    require(
+        type(org["id"]) is int
+        and org["id"] > 0
+        and re.fullmatch("[A-Za-z0-9-]+", org["login"])
+        and re.fullmatch("[A-Za-z0-9_-]+", spec["workspace"])
+        and all(str(UUID(spec[k])) == spec[k] for k in ("project", "issue"))
+        and plan["private_port"] == 18443
+        and plan["ca"],
+        "invalid organization probe scope",
+    )
+
+
+def panel_probes(plan, live, spec, unavailable, local):
+    prefix = f"/api/workspaces/{spec['workspace']}/projects/"
+    suffix = f"/issues/{spec['issue']}/development/"
+    path = prefix + spec["project"] + suffix
+    options = {"address": "127.0.0.1", "port": plan["proxy"]} if local else {}
+    target = None if unavailable else "receiver"
+    for headers in (
+        ({}, {"Cookie": None})
+        if "cookie" in spec and not local and not unavailable
+        else ({},)
+    ):
+        if headers:
+            value = protected_file(Path(spec["cookie"])).rstrip(b"\n")
+            require(value and all(32 <= c < 127 for c in value), "invalid session file")
+            headers["Cookie"] = value.decode("ascii")
+        code, _, data = probe(plan, live, target, path, headers=headers, **options)
+        if unavailable:
+            require(code in (502, 503, 504), "panel failed open")
+        elif headers:
+            require(code == 200, "member cannot read panel")
+            panel = json.loads(data)
+            require(
+                panel["enabled"] is False
+                and not panel["runs"]
+                and isinstance(panel["artifacts"], list)
+                and panel["branch"]
+                and panel["state_id"],
+                "unexpected panel",
+            )
+        else:
+            require(code in (401, 403), "anonymous panel access")
+    # An adjacent project and an unsigned POST must stay on the ordinary origin.
+    other = prefix + str(UUID(int=UUID(spec["project"]).int ^ 1)) + suffix
+    for endpoint, post in ((other, False), (path, True)):
+        code, _, _ = probe(plan, live, "green", endpoint, post=post, **options)
+        require(code in (401, 403, 404), "panel scope escaped")
+
+
+def organization_probes(plan, live, spec, unavailable, local):
+    validate_organization(plan, spec)
+    org = spec["organization"]["id"]
+    prefix = "/api/development/github/organizations/"
+    path = f"{prefix}{org}/"
+    other = f"{prefix}{org + 1}/"
+    options = {"address": "127.0.0.1", "port": plan["proxy"]} if local else {}
+    for endpoint in (path, path.rstrip("/"), other):
+        code, headers, _ = probe(
+            plan,
+            live,
+            None,
+            endpoint,
+            post=True,
+            headers={"X-Plane-Hook-Denied": "spoof"},
+            **options,
+        )
+        require(
+            code == 404 and headers.get("X-Plane-Hook-Denied") == "edge",
+            "public organization hook exposed",
+        )
+    panel_probes(plan, live, spec, unavailable, local)
+    if local:
+        return
+    private = {
+        "address": plan["private_ip"],
+        "port": plan["private_port"],
+        "ca": plan["ca"],
+    }
+    key = protected_file(Path(spec["org_secret"])).rstrip(b"\n")
+    legacy = protected_file(Path(plan["secret"])).rstrip(b"\n")
+    require(
+        len(key) >= 32 and len(legacy) >= 32 and key != legacy, "invalid forwarding key"
+    )
+    old = f"/api/development/github/repositories/{int(plan['repo'])}/"
+    for endpoint, post in (
+        (other, True),
+        (old, True),
+        (path.rstrip("/"), True),
+        (path, False),
+    ):
+        code, _, _ = probe(plan, live, None, endpoint, post=post, **private)
+        require(code in (404, 405), "private route too broad")
+    for secret, expected in ((legacy, 403), (key, 204)):
+        code, _, _ = probe(
+            plan,
+            live,
+            None if unavailable else "receiver",
+            path,
+            post=True,
+            headers={
+                "Content-Type": "application/json",
+                "X-GitHub-Event": "handoff_probe",
+                "X-GitHub-Delivery": secrets.token_hex(16),
+                "X-Hub-Signature-256": "sha256="
+                + hmac.new(secret, b"{}", "sha256").hexdigest(),
+            },
+            **private,
+        )
+        require(
+            code in (502, 503, 504) if unavailable else code == expected,
+            "organization probe failed",
+        )
+
+
 def hooks(
     plan, live, private, local=False, *, private_target="green", unavailable=False
 ):
@@ -285,6 +412,9 @@ def hooks(
             code == 404 and headers.get("X-Plane-Hook-Denied") == "edge",
             "public hook exposed",
         )
+    if "organization" in plan.get("receiver", {}) and (private or local):
+        organization_probes(plan, live, plan["receiver"], unavailable, local)
+        return
     if private:
         secret_file = Path(plan["secret"])
         require(
@@ -762,7 +892,7 @@ def verify(plan, state, source, phase, *, receiver=None, unavailable=False):
             require(phase == "active", "receiver requires active baseline")
             plan = {**plan, "receiver": receiver}
             targets = (*live, "receiver")
-        hooks(plan, targets, False, local=True)
+        hooks(plan, targets, False, local=True, unavailable=unavailable)
         code, headers, data = probe(plan, targets, target, "/api/instances/")
         require(
             code == 200

@@ -196,3 +196,60 @@ configuration and failure rehearsal in the separate evidence record above.
 On any discrepancy keep deliveries buffered and the private route closed.
 Never send buffered events to an earlier state-writing receiver. Repeat
 normal verification on restart with independently reviewed new IDs.
+
+## Organization receiver delta
+
+Keep the same locked shell, frozen plan, archived evidence, separate reviewed
+checkout and private receiver constraints above. Leave the installed tools
+untouched. Pin the derived receiver's complete Python inventory to application
+`6158552961aa4365827c41e6cdf6a28346d5a4b5`. Compare against the accepted
+green application, including tests and URLs. This checker does not build,
+reload, migrate, edit routes or control the relay.
+
+Keep forwarding paused. Fence the previous private receiver. Independently
+export the full effective proxy JSON and the configuration generated from
+the persisted cold-start inputs under the actual startup environment. Include
+both private and panel routes. Review for a single receiver upstream and no
+fallback, retry or cache. Do not copy one export to the other. The gate
+compares JSON and records its digest. It cannot attest the exports' provenance.
+Retain the original receiver spec fields with the new image, container and
+full checker commit. Add the following fields in a separate root-only spec.
+All referenced files must also be private, regular root-owned files.
+
+```json
+{
+  "organization": { "id": 9, "login": "example" },
+  "workspace": "example",
+  "issue": "<existing active issue UUID in project>",
+  "org_secret": "/root/organization.secret",
+  "hot": "/root/proxy-effective.json",
+  "cold": "/root/proxy-startup.json",
+  "cookie": "/root/existing-member.cookie"
+}
+```
+
+Use the raw Cookie header value from an existing authorized session only
+with permission. It goes only to the frozen public HTTPS host. Omitting
+`cookie` performs the anonymous rejection check only and reports
+`authorized_get: false`. Require a separate verified member read before
+acceptance in that case. No session is created by the checker.
+
+```bash
+python3 -I "$CHECKOUT/deployments/vultr/check_receiver.py" /root/plane-deploy/plan.json /root/receiver-org.json
+```
+
+Require the expected organization, one configured project with the previous
+repository binding, explicit link_only false, no delegation, three started
+states and matching active issue. Expect anonymous GET 401/403 and member GET
+200 on the exact project development route, one receiver log hit per request,
+zero green and compatibility hits. An adjacent project and panel POST stay
+on green. Public hooks remain denied at the edge. The private endpoint accepts
+only the scoped organization POST. Non-writing handoff_probe requests signed
+with the old and new keys must produce 403 and 204 respectively.
+
+In isolation only, block proxy access to the running receiver and append
+`--unavailable`. Require 502/503/504 with zero upstream hits for both private
+probes and the scoped panel read. Verify relay buffering independently.
+Restore access, repeat the normal run and retain evidence of both runs.
+Repeat with refreshed exports after restart. Any failure keeps delivery
+paused. Never redirect an outage to an earlier writer.

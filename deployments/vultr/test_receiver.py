@@ -191,3 +191,136 @@ class ReceiverTests(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         check.receiver_evidence(plan, spec, state, "expected")
+
+
+class OrganizationTests(unittest.TestCase):
+    def setUp(self):
+        self.spec = {
+            "project": "00000000-0000-4000-8000-000000000001",
+            "issue": "00000000-0000-4000-8000-000000000002",
+            "workspace": "example",
+            "organization": {"id": 9, "login": "example"},
+            "org_secret": "/org",
+        }
+        self.plan = {
+            "receiver": self.spec,
+            "private_ip": "10.0.0.1",
+            "private_port": 18443,
+            "ca": "/ca",
+            "repo": 1,
+            "secret": "/old",
+            "proxy": 8301,
+        }
+        self.live = ("green", "fallback", "receiver")
+
+    def test_config(self):
+        org = self.spec["organization"]
+        self.assertEqual(check.application(self.spec), check.ORG_APPLICATION)
+        self.assertEqual(check.application({}), check.APPLICATION)
+        repo = {"webhook": "repository", "name": "example/client", "organization_id": 9}
+        cfg = {"link_only": False, "repos": {"1": repo}, "organization": org}
+        self.assertEqual(check.binding({"p": cfg}, "p", 1, org), repo)
+        for change in (
+            {"link_only": True},
+            {"enable_delegation": True},
+            {"organization": dict(org, id=8)},
+            {"runner_sha256": "x"},
+        ):
+            with patch.dict(cfg, change), self.assertRaises(ValueError):
+                check.binding({"p": cfg}, "p", 1, org)
+
+    def test_proxy_exports(self):
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(accept, "protected_file", side_effect=Path.read_bytes),
+        ):
+            hot, cold = Path(d) / "hot", Path(d) / "cold"
+            hot.write_text('{"a":1,"b":2}')
+            cold.write_text('{"b":2,"a":1}')
+            self.assertTrue(check.proxy_evidence({"hot": hot, "cold": cold}))
+            for text in ('{"b":1}', '{"a":2,"a":1,"b":2}'):
+                cold.write_text(text)
+                with self.assertRaises(ValueError):
+                    check.proxy_evidence({"hot": hot, "cold": cold})
+            with self.assertRaises(ValueError):
+                check.proxy_evidence({"hot": hot, "cold": hot})
+
+    def test_probes(self):
+        edge = (404, {"X-Plane-Hook-Denied": "edge"}, b"")
+        self.spec["cookie"] = "/session"
+        for down in (True, False):
+            panel = (
+                200,
+                {},
+                b'{"enabled":false,"runs":[],"artifacts":[],"branch":"feature/EX-1","state_id":"s"}',
+            )
+            responses = (
+                [edge] * 8
+                + [(503 if down else 403, {}, b"")]
+                + ([] if down else [panel])
+                + [(403, {}, b"")] * 2
+                + [edge] * 4
+            )
+            responses += [
+                (code, {}, b"") for code in ((502, 504) if down else (403, 204))
+            ]
+            target = None if down else "receiver"
+            with (
+                patch.object(accept, "probe", side_effect=responses) as probe,
+                patch.object(
+                    accept, "protected_file", side_effect=lambda p: p.name.encode() * 32
+                ),
+            ):
+                accept.hooks(
+                    self.plan,
+                    self.live,
+                    True,
+                    private_target="receiver",
+                    unavailable=down,
+                )
+                calls = probe.call_args_list
+                self.assertEqual(
+                    [c.args[2] for c in calls],
+                    [None] * 8
+                    + [target] * (1 if down else 2)
+                    + ["green"] * 2
+                    + [None] * 4
+                    + [target] * 2,
+                )
+                self.assertEqual(
+                    calls[8].args[3],
+                    f"/api/workspaces/example/projects/{self.spec['project']}/issues/{self.spec['issue']}/development/",
+                )
+                self.assertEqual(
+                    calls[-1].args[3], "/api/development/github/organizations/9/"
+                )
+                self.assertEqual(
+                    calls[-1].kwargs["headers"]["X-GitHub-Event"], "handoff_probe"
+                )
+                self.assertNotEqual(
+                    calls[-1].kwargs["headers"]["X-Hub-Signature-256"],
+                    calls[-2].kwargs["headers"]["X-Hub-Signature-256"],
+                )
+            responses[-1] = (204 if down else 403, {}, b"")
+            with (
+                patch.object(accept, "probe", side_effect=responses),
+                patch.object(
+                    accept, "protected_file", side_effect=lambda p: p.name.encode() * 32
+                ),
+                self.assertRaises(ValueError),
+            ):
+                accept.hooks(
+                    self.plan,
+                    self.live,
+                    True,
+                    private_target="receiver",
+                    unavailable=down,
+                )
+
+    def test_panel_fail_closed(self):
+        for down, code in ((True, 403), (False, 200), (False, 404)):
+            with (
+                patch.object(accept, "probe", return_value=(code, {}, b"")),
+                self.assertRaises(ValueError),
+            ):
+                accept.panel_probes(self.plan, self.live, self.spec, down, True)

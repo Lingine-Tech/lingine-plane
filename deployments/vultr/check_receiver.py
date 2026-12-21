@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-"""Read-only addendum for the private link-only receiver. Run under the existing lock."""
+"""Read-only addendum for the private receiver. Run under the existing lock."""
 
 import argparse
 import fcntl
@@ -22,6 +22,27 @@ from accept import SHA, require
 from handoff import runtime
 
 APPLICATION = "e6fb0cf67815e56a09dabb5a805cafba76c1e886"
+ORG_APPLICATION = "6158552961aa4365827c41e6cdf6a28346d5a4b5"
+
+
+def application(spec):
+    return ORG_APPLICATION if "organization" in spec else APPLICATION
+
+
+def proxy_evidence(spec):
+    hot, cold = (Path(spec[k]) for k in ("hot", "cold"))
+    require(not hot.samefile(cold), "need independent proxy exports")
+    active, startup = (
+        json.loads(gate.protected_file(path), object_pairs_hook=gate.unique_fields)
+        for path in (hot, cold)
+    )
+    require(
+        isinstance(active, dict)
+        and active
+        and runtime.digest(active) == runtime.digest(startup),
+        "proxy hot/cold mismatch",
+    )
+    return runtime.digest(active)
 
 
 def load(path):
@@ -87,10 +108,11 @@ def expected_backend(spec):
     def git(*args):
         return subprocess.check_output(["git", "-C", HERE.parents[1], *args])
 
+    app = application(spec)
     tool = spec["tool_sha"]
     require(
         re.fullmatch("[a-f0-9]{40}", tool)
-        and git("merge-base", APPLICATION, tool).decode().strip() == APPLICATION,
+        and git("merge-base", app, tool).decode().strip() == app,
         "wrong checker lineage",
     )
     for name in (*gate.TOOLS, "check_receiver.py"):
@@ -102,7 +124,7 @@ def expected_backend(spec):
     with tempfile.TemporaryDirectory() as d:
         subprocess.run(
             ["tar", "-xf", "-", "-C", d],
-            input=git("archive", APPLICATION, "apps/api/plane"),
+            input=git("archive", app, "apps/api/plane"),
             check=True,
         )
         return runtime.digest(
@@ -110,15 +132,30 @@ def expected_backend(spec):
         )
 
 
-def binding(config, project, repo):
+def binding(config, project, repo, organization=None):
     value = config[project]
+    if organization is not None:
+        require(
+            set(config) == {project}
+            and value.get("organization") == organization
+            and value.get("link_only") is False
+            and not value.get("runner_sha256")
+            and set(value["repos"]) == {str(repo)},
+            "wrong organization state scope",
+        )
     require(
-        value.get("link_only") is True
+        value.get("link_only") is (organization is None)
         and value.get("enable_delegation", False) is False,
-        "not link only",
+        "unexpected link or delegation mode",
     )
     b = value["repos"][str(repo)]
     require(b.get("webhook") == "repository", "wrong repository mode")
+    if organization is not None:
+        require(
+            b["name"].split("/")[0].lower() == organization["login"].lower()
+            and b.get("organization_id", organization["id"]) == organization["id"],
+            "legacy owner mismatch",
+        )
     return b
 
 
@@ -150,11 +187,24 @@ os.execve(sys.executable,[sys.executable,'-',*sys.argv[1:]],env)"""
         b"__name__='receiver_check'\n"
         + (HERE / "handoff/runtime.py").read_bytes()
         + (HERE / "handoff/schema.py").read_bytes()
-        + b"""
-project,repo,marker,identity,saved=sys.argv[1:]
+        + """
+project,repo,marker,identity,saved,workspace,issue=sys.argv[1:]
 cfg=settings.DEVELOPMENT_PROJECTS[project]
-print(json.dumps([digest(inventory(Path("plane"),"green",{})),{project:dict(link_only=cfg.get("link_only"), enable_delegation=cfg.get("enable_delegation",False),repos={repo:cfg["repos"][repo]})},probe("read",marker,identity,saved)]))
-"""
+if workspace:
+    from plane.db.models import Issue,State
+    from plane.app.github import organization_secret
+    require(set(settings.DEVELOPMENT_PROJECTS)=={project})
+    require(len(organization_secret(cfg["organization"]["id"]))>=32)
+    item=Issue.issue_objects.get(pk=issue,project_id=project,workspace__slug=workspace)
+    names={"In Progress","Review","待测试"}
+    require(set(State.objects.filter(project_id=project,group="started",is_triage=False,
+                                     name__in=names).values_list("name",flat=True))==names)
+    require(not cfg.get("runner_sha256"))
+    require(set(cfg["repos"])=={repo})
+binding=dict(link_only=cfg.get("link_only"),enable_delegation=cfg.get("enable_delegation",False),
+             repos={repo:cfg["repos"][repo]},organization=cfg.get("organization"))
+print(json.dumps([digest(inventory(Path("plane"),"green",{})),{project:binding},probe("read",marker,identity,saved)]))
+""".encode()
     )
     result = gate.execute(
         cid,
@@ -166,6 +216,8 @@ print(json.dumps([digest(inventory(Path("plane"),"green",{})),{project:dict(link
         marker,
         state["identity"],
         saved,
+        spec["workspace"] if "organization" in spec else "",
+        spec["issue"] if "organization" in spec else "",
         source=payload,
     )
     backend, config, actual = json.loads(result.splitlines()[-1])
@@ -176,7 +228,9 @@ print(json.dumps([digest(inventory(Path("plane"),"green",{})),{project:dict(link
         and actual["runtime"] == state["runtime_identity"],
         "receiver database mismatch",
     )
-    repository = binding(config, spec["project"], plan["repo"])
+    repository = binding(
+        config, spec["project"], plan["repo"], spec.get("organization")
+    )
     (master,) = state["web_pids"]["green"]["gunicorn"]
     previous = gate.execute(
         plan["green"]["container"],
@@ -234,22 +288,33 @@ def check(plan, spec, unavailable):
         )
     source = gate.source_evidence(plan, installed=Path.cwd())
     require(source == state["current"]["source"], "changed baseline")
+    extra = {}
+    if "organization" in spec:
+        gate.validate_organization(plan, spec)
+        extra["proxy"] = proxy_evidence(spec)
+        extra["spec"] = runtime.digest(spec)
+        extra["authorized_get"] = "cookie" in spec and not unavailable
     expected = expected_backend(spec)
     before = receiver_snapshot(spec, plan["green"])
     repository = receiver_evidence(plan, spec, state, expected)
     gate.verify(plan, state, source, "active", receiver=spec, unavailable=unavailable)
     require(gate.schema(plan, state)["applied"] == state["applied"], "schema drift")
     require(receiver_snapshot(spec, plan["green"]) == before, "receiver replaced")
+    if "organization" in spec:
+        require(proxy_evidence(spec) == extra["proxy"], "proxy changed")
     print(
         json.dumps(
             {
                 "binding": digest,
-                "application": APPLICATION,
+                "application": application(spec),
+                **extra,
                 "tool": spec["tool_sha"],
                 "receiver": before,
                 "backend": expected,
                 "repository": runtime.digest(repository),
-                "mode": "failure rehearsal" if unavailable else "private link only",
+                "mode": "failure rehearsal"
+                if unavailable
+                else ("organization" if extra else "private link only"),
             }
         )
     )
