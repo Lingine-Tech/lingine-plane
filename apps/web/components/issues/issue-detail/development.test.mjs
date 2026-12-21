@@ -34,18 +34,7 @@ test("only newer server workflow changes apply, with retry-after respected", asy
 
 test("polling shares requests, pauses when hidden, resumes on focus and aborts after the last subscriber", async (t) => {
   const { createPoller } = await import("./development.ts");
-  const browser = new EventTarget();
-  const doc = Object.assign(new EventTarget(), { hidden: true });
-  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
-  globalThis.document = doc;
-  globalThis.window = browser;
-  t.after(() => {
-    delete globalThis.document;
-    delete globalThis.window;
-    if (original) Object.defineProperty(globalThis, "navigator", original);
-    else delete globalThis.navigator;
-  });
+  const { browser, doc } = mockBrowser(t, true);
   const calls = [];
   const poll = createPoller((url, signal) => new Promise((resolve) => calls.push({ url, signal, resolve })));
   const events = [];
@@ -68,3 +57,60 @@ test("polling shares requests, pauses when hidden, resumes on focus and aborts a
   browser.dispatchEvent(new Event("focus"));
   assert.equal(calls.length, 2);
 });
+
+test("peek keeps PRs with the same number across repositories and excludes other artifacts", async () => {
+  const { previewPulls } = await import("./development.ts");
+  const review = { kind: "review", number: 12 };
+  const ci = { kind: "ci" };
+  assert.deepEqual(previewPulls([ci, review]), []);
+  const pull = { kind: "pr", number: 12, repo: "a/web", title: "x".repeat(300), base: "main", status: "open" };
+  const linked = { kind: "pr", number: 12, repo: "a/api", title: "", status: "linked" };
+  assert.deepEqual(previewPulls([pull, review, linked, ci]), [pull, linked]);
+});
+
+test("switching issues ignores late results and revoked access clears shared PRs", async (t) => {
+  mockBrowser(t, false);
+  const { createPoller } = await import("./development.ts");
+  const calls = [];
+  const poll = createPoller(
+    (url, signal) => new Promise((resolve, reject) => calls.push({ url, signal, resolve, reject }))
+  );
+  const events = [];
+  const receive = (data) => events.push(data);
+  const stopOld = poll.subscribe("old", receive);
+  stopOld();
+  assert.ok(calls[0].signal.aborted);
+  const stop = poll.subscribe("new", receive);
+  calls[0].resolve({ branch: "old" });
+  calls[1].resolve({ branch: "new" });
+  await Promise.resolve();
+  assert.deepEqual(events, [undefined, undefined, { branch: "new" }]);
+  const other = [];
+  const close = poll.subscribe("new", (data) => other.push(data));
+  assert.equal(calls.length, 2);
+  const refresh = poll.refresh("new");
+  calls[2].reject({ response: { status: 403 } });
+  await refresh;
+  assert.deepEqual(other, [{ branch: "new" }, undefined]);
+  assert.equal(events.at(-1), undefined);
+  await poll.refresh("new");
+  assert.equal(calls.length, 3);
+  close();
+  stop();
+});
+
+function mockBrowser(t, hidden) {
+  const browser = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { hidden });
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
+  globalThis.document = doc;
+  globalThis.window = browser;
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.window;
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  });
+  return { browser, doc };
+}

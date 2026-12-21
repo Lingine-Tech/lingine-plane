@@ -11,7 +11,7 @@ import { Button } from "@makeplane/propel/components/button";
 import { API_BASE_URL } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { APIService } from "@/services/api.service";
-import { controls, createPoller, newerState } from "./development";
+import { controls, createPoller, newerState, previewPulls } from "./development";
 
 type Run = {
   id: string;
@@ -51,12 +51,12 @@ export function DevelopmentPanel({
   projectId,
   issueId,
   editable,
+  preview,
 }: {
   workspaceSlug: string;
   projectId: string;
   issueId: string;
-  editable: boolean;
-}) {
+} & ({ preview: true; editable?: never } | { preview?: false; editable: boolean })) {
   const url = `/api/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/`;
   const {
     rootIssueStore: { issues },
@@ -85,6 +85,16 @@ export function DevelopmentPanel({
     [url, issueId, projectId, workspaceSlug, issues, states]
   );
   if (!data?.branch) return null;
+  if (preview) {
+    const pulls = previewPulls(data.artifacts);
+    if (!pulls.length) return null;
+    return (
+      <section className="text-body-sm min-w-0 rounded-lg border border-subtle px-3 pt-2">
+        <strong className="mb-2 block">GitHub</strong>
+        <DevelopmentArtifacts artifacts={pulls} />
+      </section>
+    );
+  }
   const latest = data.runs[0];
   const mode = controls(latest?.status);
   const selected = repo || Object.keys(data.repos)[0];
@@ -122,28 +132,7 @@ export function DevelopmentPanel({
         />
         <span role="status">{notice}</span>
       </div>
-      <div className="max-h-56 overflow-auto">
-        {data.artifacts.map((item) => (
-          <a
-            key={item.repo + item.key}
-            href={item.url}
-            target="_blank"
-            rel="noreferrer"
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-subtle py-2 hover:underline"
-          >
-            <span className="text-secondary">{item.repo}</span>
-            <span className="font-medium">
-              {item.kind.toUpperCase()} {item.number && "#" + item.number} {item.base && " → " + item.base}
-            </span>
-            <strong
-              className={`rounded border border-subtle px-1.5 py-0.5 ${item.status === "open" ? "text-success-primary" : item.status === "closed" ? "text-danger-primary" : "text-secondary"}`}
-            >
-              {item.status}
-            </strong>
-            <span className="break-words">{item.title}</span>
-          </a>
-        ))}
-      </div>
+      <DevelopmentArtifacts artifacts={data.artifacts} />
       {data.runs.map((run, i) => (
         <details key={run.id} open={i === 0}>
           <summary className="cursor-pointer">
@@ -225,5 +214,32 @@ export function DevelopmentPanel({
         </div>
       )}
     </section>
+  );
+}
+
+function DevelopmentArtifacts({ artifacts }: { artifacts: Panel["artifacts"] }) {
+  return (
+    <div className="max-h-56 overflow-auto">
+      {artifacts.map((item) => (
+        <a
+          key={item.repo + ":" + item.key}
+          href={item.url}
+          target="_blank"
+          rel="noreferrer"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-subtle py-2 [overflow-wrap:anywhere] hover:underline"
+        >
+          <span className="text-secondary">{item.repo}</span>
+          <span className="font-medium">
+            {item.kind.toUpperCase()} {item.number && "#" + item.number} {item.base && " → " + item.base}
+          </span>
+          <strong
+            className={`rounded border border-subtle px-1.5 py-0.5 ${item.status === "open" ? "text-success-primary" : item.status === "closed" ? "text-danger-primary" : "text-secondary"}`}
+          >
+            {item.status}
+          </strong>
+          {item.title && <span className="min-w-0">{item.title}</span>}
+        </a>
+      ))}
+    </div>
   );
 }
