@@ -2,4 +2,5 @@
 set -eu
 umask 077
 cd /root/plane-deploy
+test ! -e web-first.json || { echo "Web-first release lockout" >&2; exit 1; }
 exec /usr/bin/python3 -I /root/plane-deploy/release.py

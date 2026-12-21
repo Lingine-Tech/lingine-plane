@@ -51,13 +51,13 @@ delete relations or restore a snapshot over newer writes.
    phase, immutable container IDs, image IDs, previous policy, route config and
    scheduler watermarks in a durable operator journal. Reconcile actual state
    after interruption. A local lock alone cannot fence another host.
-2. Back up and independently verify restoration. Run exactly one migrator from
-   the candidate with the verified runtime environment and working directory
-   /app/backend, overriding CMD to run Python only. Check `manage.py migrate --plan`
-   contains only db.0131. Use a short PostgreSQL lock_timeout and a bounded
-   statement_timeout for `manage.py migrate --noinput`. Abort on contention.
-   Verify `manage.py migrate --check` on green and fallback. No API startup,
-   registration, instance reconfiguration, bucket creation or cache flush here.
+2. Follow [locked acceptance](ACCEPT.md) for the executable order. Back up
+   and independently verify restoration. Start the Web-only pair in step 3
+   before the independent migration process. The tool runs one Python exec
+   in green at /app/backend with its verified runtime environment. Require
+   only db.0131 pending, short PostgreSQL lock and statement timeouts and
+   migrate --check on both overlays afterwards. No startup side effects,
+   registration, instance reconfiguration, bucket creation or cache flush.
 3. Run both overlay containers with unique names, private loopback ports and
    restart disabled. Check PID 1 is supervisord, only api and proxy are RUNNING,
    beat and worker STOPPED and migrator absent. Run the following in a locked
@@ -154,9 +154,9 @@ overlap. Do not use docker stop, restart, pause, kill-all, group signals or HUP.
    Verify unique node, targeted ping and exactly one expected consumer per
    work queue. Then `ctl "$GREEN_ID" start beat`. Confirm one scheduler,
    matching persisted schedule and expected next runs. Monitor task IDs,
-   duplicates, lag, failures and notifications. Enable relay only now. Verify
-   duplicate delivery produces one link and no dispatch. Record the new
-   reviewed baseline per the parent runbook before unlocking. Retain fallback.
+   duplicates, lag, failures and notifications. Run the active acceptance
+   gate before enabling real deliveries. Verify duplicate delivery produces
+   one link and no dispatch before unlocking. Retain fallback.
 
 ## Interrupted handoff and rollback
 

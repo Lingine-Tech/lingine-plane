@@ -274,6 +274,7 @@ class Plane:
         return image
 
     def prepare(self, sha, source):
+        require_classic()
         base = json.loads(Path("base.json").read_text())
         if (
             run("docker", "image", "inspect", "-f", "{{.Id}}", base["image"]).decode()
@@ -425,6 +426,11 @@ class Plane:
             getattr(self, action)()
 
 
+def require_classic():
+    if os.path.lexists("web-first.json"):
+        raise ValueError("Web-first baseline requires manual handoff")
+
+
 def main():
     os.umask(0o077)
     sha, run_id = parse(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
@@ -435,6 +441,7 @@ def main():
     plane = Plane(Path("/root/docker/plane"))
     with (plane.root / ".deploy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        require_classic()
         with tempfile.TemporaryDirectory(dir=".") as directory:
             release(
                 lambda endpoint: github(token, endpoint),
