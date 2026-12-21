@@ -129,3 +129,70 @@ an Admin browser login, actual MCP client software, a live nonce or a public
 route. Never run the individual fixture or write operations against an
 existing deployment. Preserve only direction, outcome, versions and review
 metadata. A failed direction or incompatible image invalidates that evidence.
+
+## Private link-only receiver on an accepted green baseline
+
+Keep the frozen installation, plan, state, Web, worker and beat unchanged.
+The original active check still expects green when used on its own. For the
+private receiver delta use a separate trusted full checkout of the reviewed
+checker commit. Its check_receiver.py reuses the active checks with only the
+private upstream expectation changed. It writes no baseline or audit files.
+As with active, the cache probe adds a disposable expiring marker.
+
+Under the same lock with relay delivery buffered, derive the private image
+from the exact green image and retain its layer prefix. From application
+`e6fb0cf67815e56a09dabb5a805cafba76c1e886` copy only the three changed
+Python files under apps/api/plane to the corresponding paths under
+/app/backend/plane (app/github.py, settings/development_integration.py
+and tests/unit/test_development.py). Keep the accepted DB, 0131, signing,
+broker and cache settings and the same repository and organization binding.
+Set the target project's JSON boolean `link_only` to true beside repos.
+Keep delegation disabled. Use only exec Gunicorn as PID 1 with the verified
+environment, no code mounts, no external port publication and independent
+/app/logs/error/api.err.log containing plane.api.request with query strings.
+For an existing loopback proxy, specify port as the identical numeric
+host and container TCP port. Only a single 127.0.0.1 binding is accepted.
+Omit port for an unpublished receiver. An exec wrapper may redirect
+stderr, for example from /app/backend with the log directory prepared.
+
+```sh
+umask 077
+exec /usr/local/bin/gunicorn -w 1 -k uvicorn.workers.UvicornWorker plane.asgi:application --bind 0.0.0.0:8304 --access-logfile - 2>>/app/logs/error/api.err.log
+```
+
+No startup migration, data rewrite or cache flush.
+
+Pin this private root-only file separately, using the project UUID and exact
+receiver tag and IDs. Check the cold-start configuration and the effective
+private proxy configuration for exactly one upstream, no retries to the
+old writer and no public route changes. Keep the same address and TLS.
+
+```json
+{
+  "project": "<project UUID>",
+  "image": "<receiver tag>",
+  "port": 8304,
+  "id": "sha256:<64 hex>",
+  "container": "<64 hex>",
+  "tool_sha": "<full checker commit>"
+}
+```
+
+In the existing locked shell with HANDOFF_LOCK_FD inherited, use the absolute
+checkout path in CHECKOUT. Use the original frozen plan path.
+
+```bash
+python3 -I "$CHECKOUT/deployments/vultr/check_receiver.py" /root/plane-deploy/plan.json /root/receiver.json
+```
+
+In the isolated rehearsal also block only proxy access to the running
+receiver and repeat with `--unavailable`. Require 502, 503 or 504 for both
+signed and invalid-signature target probes with zero hits anywhere. Restore
+connectivity and repeat without the flag. Only the normal run verifies the
+new private route (403 and 204, exactly one receiver hit per probe and zero
+green or compatibility hits). Other repositories remain denied. Archive
+the successful output and hashes of the private spec, proxy and cold-start
+configuration and failure rehearsal in the separate evidence record above.
+On any discrepancy keep deliveries buffered and the private route closed.
+Never send buffered events to an earlier state-writing receiver. Repeat
+normal verification on restart with independently reviewed new IDs.

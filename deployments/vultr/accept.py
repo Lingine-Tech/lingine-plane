@@ -264,7 +264,9 @@ def health(plan, live, target, proxy=False):
             )
 
 
-def hooks(plan, live, private, local=False):
+def hooks(
+    plan, live, private, local=False, *, private_target="green", unavailable=False
+):
     prefix = "/api/development/github/"
     repo = str(int(plan["repo"]))
     path = prefix + "repositories/" + repo + "/"
@@ -299,7 +301,7 @@ def hooks(plan, live, private, local=False):
             code, _, _ = probe(
                 plan,
                 live,
-                None if endpoint == other else "green",
+                None if endpoint == other or unavailable else private_target,
                 endpoint,
                 post=True,
                 address=plan["private_ip"],
@@ -313,7 +315,10 @@ def hooks(plan, live, private, local=False):
                     + hmac.new(secret, b"{}", "sha256").hexdigest(),
                 },
             )
-            require(code == status, "private hook isolation failed")
+            if unavailable and endpoint != other:
+                require(code in (502, 503, 504), "private route did not fail closed")
+            else:
+                require(code == status, "private hook isolation failed")
 
 
 def unique_fields(items):
@@ -354,7 +359,7 @@ def expected_inventory(root, role, group):
     return {**hashes, **group}
 
 
-def source_evidence(plan):
+def source_evidence(plan, *, installed=HERE):
     group = approved_group(plan)
     repo = Path(plan["repo_path"])
 
@@ -383,7 +388,7 @@ def source_evidence(plan):
     )
     for name in TOOLS:
         require(
-            (HERE / name).read_bytes()
+            (installed / name).read_bytes()
             == git("show", tool + ":deployments/vultr/" + name),
             "unverified installed tool",
         )
@@ -658,7 +663,7 @@ def migrate(plan, state):
     state["applied"] = result["applied"]
 
 
-def verify(plan, state, source, phase):
+def verify(plan, state, source, phase, *, receiver=None, unavailable=False):
     final = phase in ("active", "fallback")
     owner = phase if phase == "fallback" else "green" if final else "old"
     target = "green" if phase == "routed" else owner
@@ -752,15 +757,26 @@ def verify(plan, state, source, phase):
     health(plan, live, target, True)
     background(plan, owner)
     if phase in ("web", "routed", "active", "fallback"):
-        hooks(plan, live, False, local=True)
-        code, headers, data = probe(plan, live, target, "/api/instances/")
+        targets = live
+        if receiver is not None:
+            require(phase == "active", "receiver requires active baseline")
+            plan = {**plan, "receiver": receiver}
+            targets = (*live, "receiver")
+        hooks(plan, targets, False, local=True)
+        code, headers, data = probe(plan, targets, target, "/api/instances/")
         require(
             code == 200
             and json.loads(data)["instance"]
             and headers.get(plan["route_header"]) == plan[target]["route"],
             "wrong public origin",
         )
-        hooks(plan, live, phase == "active")
+        hooks(
+            plan,
+            targets,
+            phase == "active",
+            private_target="receiver" if receiver is not None else "green",
+            unavailable=unavailable,
+        )
     for k in live:
         require(
             inside(plan[k]["container"], "runtime.py", "processes") == role_snapshot[k],
