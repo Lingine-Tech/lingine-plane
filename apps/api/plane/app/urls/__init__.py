@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+from django.urls import path
+from plane.app.development import Development, Runner
+from plane.app.github import github
+
 from .analytic import urlpatterns as analytic_urls
 from .api import urlpatterns as api_urls
 from .asset import urlpatterns as asset_urls
@@ -44,4 +48,14 @@ urlpatterns = [
     *webhook_urls,
     *timezone_urls,
     *exporter_urls,
+]
+
+urlpatterns += [
+    path("development/github/", github),
+    path("development/github/organizations/<int:organization_id>/", github),
+    path("development/github/repositories/<int:repository_id>/", github),
+    path("development/<uuid:project_id>/runner/", Runner.as_view()),
+    path(
+        "workspaces/<slug:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/development/", Development.as_view()
+    ),
 ]
