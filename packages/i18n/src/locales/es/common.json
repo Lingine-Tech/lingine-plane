@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "Opciones avanzadas",
+    "all_day": "Todo el día",
+    "day": "Día",
+    "invalid": "Revisa las fechas y las horas."
+  },
   "delegate_development": "Delegar en Agent",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "Estamos trabajando en esto. Si necesitas asistencia inmediata,",

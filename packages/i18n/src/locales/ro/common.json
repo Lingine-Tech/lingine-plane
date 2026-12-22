@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "Opțiuni avansate",
+    "all_day": "Toată ziua",
+    "day": "Zi",
+    "invalid": "Verifică datele și orele."
+  },
   "delegate_development": "Deleagă către Agent",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "Lucrăm la asta. Dacă aveți nevoie de asistență imediată,",

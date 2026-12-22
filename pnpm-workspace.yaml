@@ -96,6 +96,7 @@ catalog:
   "comlink": "^4.4.1"
   "compression": "1.8.2"
   "cors": "^2.8.5"
+  "@js-temporal/polyfill": "0.5.1"
   "date-fns": "^4.1.0"
   "dotenv": "16.4.7"
   "effect": "3.22.4"

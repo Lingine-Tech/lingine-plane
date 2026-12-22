@@ -37,7 +37,8 @@ export const CalendarIssueBlockRoot = observer(function CalendarIssueBlockRoot(p
 
   const issue = getIssueById(issueId);
 
-  const canDrag = !isDragDisabled && canEditProperties(issue?.project_id ?? undefined);
+  const canDrag =
+    !issue?.start_time && !issue?.target_time && !isDragDisabled && canEditProperties(issue?.project_id ?? undefined);
 
   useEffect(() => {
     const element = issueRef.current;

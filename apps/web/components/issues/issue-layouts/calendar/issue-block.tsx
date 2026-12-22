@@ -17,6 +17,8 @@ import type { TIssue } from "@plane/types";
 import { ControlLink } from "@plane/blocks/layout";
 import { cn, generateWorkItemLink } from "@plane/utils";
 // hooks
+import { useUser } from "@/hooks/store/user";
+import { localSchedule, timed } from "../../schedule";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useProject } from "@/hooks/store/use-project";
@@ -47,6 +49,8 @@ export const CalendarIssueBlock = observer(
     // hooks
     const { workspaceSlug } = useParams();
     const { t } = useTranslation();
+    const zone = useUser().data?.user_timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const schedule = timed(issue) ? localSchedule(issue, zone) : null;
     const { getProjectStates } = useProjectState();
     const { getIsIssuePeeked } = useIssueDetail();
     const { handleRedirection } = useIssuePeekOverviewRedirection(isEpic);
@@ -134,7 +138,12 @@ export const CalendarIssueBlock = observer(
                         backgroundColor: stateColor,
                       }}
                     />
-                    {showWorkItemKey && projectIdentifier && (
+                    {schedule && (
+                      <span className="shrink-0 text-caption-sm-medium text-accent-primary tabular-nums">
+                        {[schedule.start_time, schedule.target_time].filter(Boolean).join("–")}
+                      </span>
+                    )}
+                    {!schedule && showWorkItemKey && projectIdentifier && (
                       // In a narrow day cell the project key truncates before the sequence number does.
                       <span
                         className="flex min-w-0 items-center overflow-hidden text-caption-md-medium whitespace-nowrap text-tertiary"

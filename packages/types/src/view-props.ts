@@ -61,6 +61,7 @@ export type TIssueGroupingFilters = "active" | "backlog";
 export type TIssueExtraOptions = "show_empty_groups" | "sub_issue";
 
 export type TIssueParams =
+  | "calendar_range"
   | "priority"
   | "state_group"
   | "state"
@@ -88,7 +89,7 @@ export type TIssueParams =
   | "expand"
   | "filters";
 
-export type TCalendarLayouts = "month" | "week";
+export type TCalendarLayouts = "month" | "week" | "day";
 
 /**
  * Keys for the work item filter properties

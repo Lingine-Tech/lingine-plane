@@ -270,13 +270,16 @@ def callback(request):
     return HttpResponseRedirect(settings.WEB_URL)
 
 
+WORKSPACE_PREFIX = re.compile(r"/api/v1/workspaces/([a-zA-Z0-9_-]{1,48})/")
+
+
 def allowed_route(method, path):
     if path == "/api/v1/users/me/":
         return method == "GET"
-    prefix = "/api/v1/workspaces/" + settings.FEISHU_WORKSPACE_SLUG + "/"
-    if not path.startswith(prefix):
+    prefix = WORKSPACE_PREFIX.match(path)
+    if not prefix:
         return False
-    relative = path[len(prefix) :]
+    relative = path[prefix.end() :]
     if method == "GET" and re.fullmatch(r"projects-lite/|work-items/[\w-]+-\d+/", relative):
         return True
     project = re.fullmatch(r"projects/[a-f0-9-]{36}/(.*)", relative)
@@ -309,6 +312,20 @@ def signed_user(request, token):
         raise ValueError
 
     row = resolve(subject)
+    # resolve checks the issuer workspace. Project permissions alone may only check ProjectMember.
+    workspace = WORKSPACE_PREFIX.match(request.path)
+    if (
+        workspace
+        and workspace[1] != settings.FEISHU_WORKSPACE_SLUG
+        and not WorkspaceMember.objects.filter(
+            workspace__slug=workspace[1],
+            workspace__deleted_at__isnull=True,
+            member_id=row.user_id,
+            is_active=True,
+            deleted_at__isnull=True,
+        ).exists()
+    ):
+        raise ValueError
     if not re.fullmatch("[0-9a-f]{32}", nonce):
         raise ValueError
     if settings.CACHES["default"]["BACKEND"] != "django_redis.cache.RedisCache" or not cache.add(

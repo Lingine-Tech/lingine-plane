@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "Gelişmiş seçenekler",
+    "all_day": "Tüm gün",
+    "day": "Gün",
+    "invalid": "Tarihleri ve saatleri kontrol edin."
+  },
   "delegate_development": "Agent’a devret",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "Bu konuda çalışıyoruz. Acil yardıma ihtiyacınız varsa,",

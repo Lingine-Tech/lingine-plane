@@ -10,7 +10,7 @@ import { observable, action, makeObservable, runInAction, computed, reaction } f
 import { computedFn } from "mobx-utils";
 import type { ICalendarPayload, ICalendarWeek } from "@plane/types";
 import { EStartOfTheWeek } from "@plane/types";
-import { generateCalendarData, getWeekNumberOfDate } from "@plane/utils";
+import { generateCalendarData, getWeekNumberOfDate, getDayInTimezone, renderFormattedPayloadDate } from "@plane/utils";
 // types
 import type { IIssueRootStore } from "./root.store";
 
@@ -34,7 +34,7 @@ export interface ICalendarStore {
     | undefined;
   activeWeekNumber: number;
   allDaysOfActiveWeek: ICalendarWeek | undefined;
-  getStartAndEndDate: (layout: "week" | "month") => { startDate: string; endDate: string } | undefined;
+  getStartAndEndDate: (layout: "week" | "month" | "day") => { startDate: string; endDate: string } | undefined;
 }
 
 export class CalendarStore implements ICalendarStore {
@@ -73,6 +73,14 @@ export class CalendarStore implements ICalendarStore {
 
     this.rootStore = _rootStore;
     this.initCalendar();
+    reaction(
+      () => this.rootStore.rootStore.user.data?.user_timezone,
+      (zone) => {
+        const today = getDayInTimezone(new Date(), zone);
+        this.updateCalendarFilters({ activeWeekDate: today, activeMonthDate: today });
+      },
+      { fireImmediately: true }
+    );
 
     // Watch for changes in startOfWeek preference and regenerate calendar
     reaction(
@@ -148,8 +156,12 @@ export class CalendarStore implements ICalendarStore {
     return monthData[weekKey];
   }
 
-  getStartAndEndDate = computedFn((layout: "week" | "month") => {
+  getStartAndEndDate = computedFn((layout: "week" | "month" | "day") => {
     switch (layout) {
+      case "day": {
+        const day = renderFormattedPayloadDate(this.calendarFilters.activeWeekDate);
+        return day ? { startDate: day, endDate: day } : undefined;
+      }
       case "week": {
         if (!this.allDaysOfActiveWeek) return;
         const dates = Object.keys(this.allDaysOfActiveWeek);

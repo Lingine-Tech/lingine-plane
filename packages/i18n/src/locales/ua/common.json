@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "Додаткові параметри",
+    "all_day": "Увесь день",
+    "day": "День",
+    "invalid": "Перевірте дати й час."
+  },
   "delegate_development": "Делегувати Agent",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "Ми працюємо над цим. Якщо вам потрібна негайна допомога,",

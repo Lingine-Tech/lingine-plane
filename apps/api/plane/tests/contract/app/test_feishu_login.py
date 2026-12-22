@@ -14,7 +14,17 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.utils import timezone
 
 from plane.authentication import feishu
-from plane.db.models import FeishuLoginIdentity, FeishuUserBinding, User, WorkspaceMember
+from plane.db.models import (
+    FeishuLoginIdentity,
+    FeishuUserBinding,
+    Issue,
+    Project,
+    ProjectMember,
+    State,
+    User,
+    Workspace,
+    WorkspaceMember,
+)
 from plane.license.models import Instance
 
 pytestmark = pytest.mark.contract
@@ -91,26 +101,31 @@ def test_denied(client, account, settings, case, mocker):
     assert "_auth_user_id" not in client.session
 
 
-def test_service_proof(client, account, settings, employee, mocker):
+@pytest.fixture
+def proof(account, settings):
     key = Ed25519PrivateKey.generate()
     settings.LINGINE_PUBLIC_KEY = key.public_key().public_bytes_raw().hex()
-    active = mocker.patch.object(feishu, "active_employee")
-    path = "/api/v1/users/me/"
 
-    def proof(age=0, subject=account.open_id):
+    def sign(age=0, subject=account.open_id, *, path="/api/v1/users/me/", method="GET", body=b"", source=None):
         claims = [
             int(time.time()) - age,
             secrets.token_hex(16),
-            feishu.issuer(),
+            source or feishu.issuer(),
             subject,
-            "plane.read",
-            "GET",
+            "plane.read" if method == "GET" else "plane.write",
+            method,
             path,
-            hashlib.sha256(b"").hexdigest(),
+            hashlib.sha256(body).hexdigest(),
         ]
         payload = base64.urlsafe_b64encode(json.dumps(claims).encode())
         return {"HTTP_X_API_KEY": "lm3." + payload.decode() + "." + key.sign(payload).hex()}
 
+    return sign
+
+
+def test_service_proof(client, account, settings, employee, mocker, proof):
+    active = mocker.patch.object(feishu, "active_employee")
+    path = "/api/v1/users/me/"
     for version in ("lm1.", "lm2."):
         old = proof()["HTTP_X_API_KEY"].replace("lm3.", version)
         assert client.get(path, HTTP_X_API_KEY=old).status_code in (401, 403)
@@ -137,13 +152,88 @@ def test_service_proof(client, account, settings, employee, mocker):
     assert client.get(path, **proof()).status_code in (401, 403)
 
 
-def test_route_limits(account):
-    prefix = f"/api/v1/workspaces/{account.workspace.slug}/projects/{account.pk}/"
-    assert feishu.allowed_route("GET", prefix + "cycles/")
-    assert feishu.allowed_route("POST", prefix + f"cycles/{account.pk}/transfer-issues/")
-    assert not feishu.allowed_route("DELETE", prefix + "work-items/")
-    assert not feishu.allowed_route("POST", prefix + "members/")
-    assert not feishu.allowed_route("GET", "/api/v1/workspaces/other/projects-lite/")
+def test_signed_workspace_access(client, account, proof, mocker):
+    mocker.patch.object(feishu, "active_employee")
+    target = Workspace.objects.create(name="Target", slug="target-2", owner=account.user)
+    project = Project.objects.create(workspace=target, name="Private", identifier="PRV", network=0)
+    original = Project.objects.create(workspace=account.workspace, name="Original", identifier="PRV", network=0)
+    ProjectMember.objects.create(project=original, member=account.user, role=15)
+    source = f"/api/v1/workspaces/{account.workspace.slug}/"
+    root = f"/api/v1/workspaces/{target.slug}/"
+    listing = root + "projects-lite/"
+    states = root + f"projects/{project.pk}/states/"
+
+    def get(path):
+        return client.get(path, **proof(path=path))
+
+    assert get(listing).status_code == 403
+    member = WorkspaceMember.objects.create(workspace=target, member=account.user, role=15)
+    assert get(listing).json()["results"] == []
+    assert get(states).status_code == 403
+    ProjectMember.objects.create(project=project, member=account.user, role=15)
+    assert get(states).status_code == 200
+    assert [item["id"] for item in get(listing).json()["results"]] == [str(project.pk)]
+    assert [item["id"] for item in get(source + "projects-lite/").json()["results"]] == [str(original.pk)]
+    assert get(source + f"projects/{project.pk}/states/").status_code == 403
+    assert client.get(listing, **proof(path=source + "projects-lite/")).status_code == 403
+    wrong = [*feishu.issuer()[:2], target.slug]
+    assert client.get(listing, **proof(path=listing, source=wrong)).status_code == 403
+    member.is_active = False
+    member.save()
+    assert get(states).status_code == 403
+    member.is_active = True
+    member.save()
+    WorkspaceMember.objects.filter(workspace=account.workspace, member=account.user).update(is_active=False)
+    assert get(states).status_code == 403
+
+
+def test_signed_workspace_write(client, account, proof, mocker):
+    mocker.patch.object(feishu, "active_employee")
+    target = Workspace.objects.create(name="Target", slug="other", owner=account.user)
+    WorkspaceMember.objects.create(workspace=target, member=account.user, role=15)
+    project = Project.objects.create(workspace=target, name="Private", identifier="PRV", network=0)
+    member = ProjectMember.objects.create(project=project, member=account.user, role=5)
+    State.objects.create(name="Backlog", color="#000000", group="backlog", default=True, project=project)
+    path = f"/api/v1/workspaces/{target.slug}/projects/{project.pk}/work-items/"
+    body = json.dumps(
+        dict(
+            name="Synthetic",
+            start_date="2026-12-22",
+            target_date="2026-12-23",
+            start_time="23:45",
+            target_time="00:15",
+            time_zone="Asia/Shanghai",
+        )
+    ).encode()
+
+    def create(data=body):
+        headers = proof(path=path, method="POST", body=body)
+        return client.post(path, data, content_type="application/json", **headers)
+
+    assert create().status_code == 403
+    member.role = 15
+    member.save()
+    assert create(b'{"name":"Changed"}').status_code == 403
+    assert not Issue.objects.exists()
+    assert create().status_code == 201
+    item = Issue.objects.get()
+    detail = f"{path}{item.pk}/"
+    response = client.get(detail, **proof(path=detail))
+    assert response.json()["start_time"] == "23:45"
+    assert response.json()["target_time"] == "00:15"
+    assert response.json()["time_zone"] == "Asia/Shanghai"
+
+    def patch(**fields):
+        payload = json.dumps(fields).encode()
+        return client.patch(
+            detail, payload, content_type="application/json", **proof(path=detail, method="PATCH", body=payload)
+        )
+
+    assert patch(target_date="2026-12-22").status_code == 400
+    assert patch(target_time="01:01").status_code == 200
+    assert patch(name="Renamed").json()["target_time"] == "01:01"
+    assert patch(start_time=None, target_time=None).json()["time_zone"] is None
+    assert (item.workspace_id, item.project_id, item.created_by_id) == (target.pk, project.pk, account.user_id)
 
 
 @pytest.fixture

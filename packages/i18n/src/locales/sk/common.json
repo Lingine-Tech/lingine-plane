@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "Rozšírené možnosti",
+    "all_day": "Celý deň",
+    "day": "Deň",
+    "invalid": "Skontrolujte dátumy a časy."
+  },
   "delegate_development": "Delegovať na Agent",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "Pracujeme na tom. Ak potrebujete okamžitú pomoc,",

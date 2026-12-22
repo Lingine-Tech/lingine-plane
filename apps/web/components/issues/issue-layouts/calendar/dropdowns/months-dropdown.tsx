@@ -69,7 +69,7 @@ export const CalendarMonthsDropdown = observer(function CalendarMonthsDropdown(p
   return (
     <Popover>
       <PopoverTrigger
-        disabled={calendarLayout === "week"}
+        disabled={calendarLayout !== "month"}
         render={
           <button
             type="button"
@@ -77,7 +77,9 @@ export const CalendarMonthsDropdown = observer(function CalendarMonthsDropdown(p
           >
             {calendarLayout === "month"
               ? `${MONTHS_LIST[activeMonthDate.getMonth() + 1].title} ${activeMonthDate.getFullYear()}`
-              : getWeekLayoutHeader()}
+              : calendarLayout === "day"
+                ? issueCalendarView.calendarFilters.activeWeekDate.toLocaleDateString()
+                : getWeekLayoutHeader()}
           </button>
         }
       />

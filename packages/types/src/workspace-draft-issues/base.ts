@@ -22,6 +22,9 @@ export type TWorkspaceDraftIssue = {
   cycle_id: string | undefined;
   module_ids: string[] | undefined;
 
+  start_time?: string | null;
+  target_time?: string | null;
+  time_zone?: string | null;
   start_date: string | undefined;
   target_date: string | undefined;
   completed_at: string | undefined;
