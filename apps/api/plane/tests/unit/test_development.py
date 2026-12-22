@@ -617,7 +617,13 @@ def test_organization_scope(organization, settings, monkeypatch, api_client):
         dict(org=8),
         dict(base_id=8),
         dict(name="evil/repo"),
+        dict(name="example"),
+        dict(name="example/"),
+        dict(name="/repo"),
+        dict(name="example/sub/repo"),
+        dict(name="example/."),
         dict(name="example/.."),
+        dict(name="example/repo name"),
         dict(signature=settings.DEVELOPMENT_WEBHOOK_SECRET),
     ]:
         send(3, 1, expected=403, **args)
@@ -627,7 +633,7 @@ def test_organization_scope(organization, settings, monkeypatch, api_client):
     send(3, 1, private=False, head=6)
     assert not DevelopmentLink.objects.exists() and not GitHubDelivery.objects.exists()
     assert send(3, 2, head=6) == "Todo"
-    assert send(4, 2) == "Review"
+    assert send(4, 2, name="example/repo-4_test.v2") == "Review"
     assert send(4, 3, "merged") == "待测试"
     config["link_only"] = True
     assert send(5, 4) == "待测试"
