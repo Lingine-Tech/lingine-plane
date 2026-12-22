@@ -612,6 +612,7 @@ def test_organization_panel_and_aggregation(organization, api_client):
 
 def test_organization_scope(organization, settings, monkeypatch, api_client):
     issue, panel, config, send = organization
+    send(3, 1, name=123, expected=400)
     for args in [
         dict(owner=8),
         dict(org=8),
