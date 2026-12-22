@@ -18,6 +18,7 @@ from .user import UserLiteSerializer
 from .state import StateLiteSerializer
 from .project import ProjectLiteSerializer
 from .workspace import WorkspaceLiteSerializer
+from plane.utils.issue_schedule import ScheduleFields, validate_schedule
 from plane.db.models import (
     User,
     Issue,
@@ -63,6 +64,9 @@ class IssueFlatSerializer(BaseSerializer):
             "priority",
             "start_date",
             "target_date",
+            "start_time",
+            "target_time",
+            "time_zone",
             "sequence_id",
             "sort_order",
             "is_draft",
@@ -80,7 +84,7 @@ class IssueProjectLiteSerializer(BaseSerializer):
 
 ##TODO: Find a better way to write this serializer
 ## Find a better approach to save manytomany?
-class IssueCreateSerializer(BaseSerializer):
+class IssueCreateSerializer(ScheduleFields, BaseSerializer):
     # ids
     state_id = serializers.PrimaryKeyRelatedField(
         source="state", queryset=State.all_state_objects.all(), required=False, allow_null=True
@@ -136,12 +140,7 @@ class IssueCreateSerializer(BaseSerializer):
         allow_triage = self.context.get("allow_triage_state", False)
         state_manager = State.triage_objects if allow_triage else State.objects
 
-        if (
-            attrs.get("start_date", None) is not None
-            and attrs.get("target_date", None) is not None
-            and attrs.get("start_date", None) > attrs.get("target_date", None)
-        ):
-            raise serializers.ValidationError("Start date cannot exceed target date")
+        validate_schedule(attrs, self.instance)
 
         # Validate description content for security
         if "description_html" in attrs and attrs["description_html"]:
@@ -807,6 +806,9 @@ class IssueSerializer(DynamicBaseSerializer):
             "priority",
             "start_date",
             "target_date",
+            "start_time",
+            "target_time",
+            "time_zone",
             "sequence_id",
             "project_id",
             "parent_id",
@@ -864,6 +866,9 @@ class IssueListDetailSerializer(serializers.Serializer):
             "priority": instance.priority,
             "start_date": instance.start_date,
             "target_date": instance.target_date,
+            "start_time": instance.start_time,
+            "target_time": instance.target_time,
+            "time_zone": instance.time_zone,
             "sequence_id": instance.sequence_id,
             "project_id": instance.project_id,
             "parent_id": instance.parent_id,
@@ -1007,6 +1012,9 @@ class IssueVersionDetailSerializer(BaseSerializer):
             "priority",
             "start_date",
             "target_date",
+            "start_time",
+            "target_time",
+            "time_zone",
             "assignees",
             "sequence_id",
             "labels",

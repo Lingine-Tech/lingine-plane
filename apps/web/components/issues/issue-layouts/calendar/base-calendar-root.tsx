@@ -94,7 +94,7 @@ export const BaseCalendarRoot = observer(function BaseCalendarRoot(props: IBaseC
         "init-loader",
         {
           canGroup: true,
-          perPageCount: layout === "month" ? 4 : 30,
+          perPageCount: 100,
           before: endDate,
           after: startDate,
           groupedBy: EIssueGroupByToServerOptions["target_date"],
@@ -137,12 +137,12 @@ export const BaseCalendarRoot = observer(function BaseCalendarRoot(props: IBaseC
 
   const getPaginationData = useCallback(
     (groupId: string | undefined) => issues?.getPaginationData(groupId, undefined),
-    [issues?.getPaginationData]
+    [issues]
   );
 
   const getGroupIssueCount = useCallback(
     (groupId: string | undefined) => issues?.getGroupIssueCount(groupId, undefined, false),
-    [issues?.getGroupIssueCount]
+    [issues]
   );
 
   const canEditProperties = useCallback(
@@ -162,7 +162,7 @@ export const BaseCalendarRoot = observer(function BaseCalendarRoot(props: IBaseC
           issuesFilterStore={issuesFilter}
           issues={issueMap}
           groupedIssueIds={groupedIssueIds}
-          layout={displayFilters?.calendar?.layout}
+          layout={layout}
           showWeekends={displayFilters?.calendar?.show_weekends ?? false}
           issueCalendarView={issueCalendarView}
           quickActions={({ issue, parentRef, customActionButton, placement }) => (

@@ -17,6 +17,7 @@ from django.views.decorators.gzip import gzip_page
 from rest_framework import status
 from rest_framework.response import Response
 
+from plane.utils.issue_schedule import calendar_issues
 from plane.app.permissions import allow_permission, ROLE
 from plane.app.serializers import ModuleIssueSerializer
 from plane.bgtasks.issue_activities_task import issue_activity
@@ -99,7 +100,7 @@ class ModuleIssueViewSet(BaseViewSet):
         issue_queryset = self.get_queryset()
 
         # Apply filtering from filterset
-        issue_queryset = self.filter_queryset(issue_queryset)
+        issue_queryset = calendar_issues(self.filter_queryset(issue_queryset), request.GET.get("calendar_range"))
 
         # Apply legacy filters
         issue_queryset = issue_queryset.filter(**filters)

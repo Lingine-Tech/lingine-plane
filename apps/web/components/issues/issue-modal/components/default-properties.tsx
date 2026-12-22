@@ -43,6 +43,7 @@ type TIssueDefaultPropertiesProps = {
   projectId: string | null;
   workspaceSlug: string;
   selectedParentIssue: ISearchIssueResponse | null;
+  timed?: boolean;
   startDate: string | null;
   targetDate: string | null;
   parentId: string | null;
@@ -158,48 +159,53 @@ export const IssueDefaultProperties = observer(function IssueDefaultProperties(p
           />
         )}
       />
-      <Controller
-        control={control}
-        name="start_date"
-        render={({ field: { value, onChange } }) => (
-          <DateSelect
-            value={getDate(value) ?? null}
-            onChange={(date) => {
-              onChange(date ? renderFormattedPayloadDate(date) : null);
-              handleFormChange();
-            }}
-            maxDate={maxDate ?? undefined}
-            placeholder={t("start_date")}
-            icon={<CalendarOutline />}
-            weekStartsOn={userProfile?.start_of_the_week}
-            clearable
-            tabIndex={getIndex("start_date")}
-            variant="pill-md"
-            testId="create-work-item-start-date-select"
+      {!props.timed && (
+        <>
+          {" "}
+          <Controller
+            control={control}
+            name="start_date"
+            render={({ field: { value, onChange } }) => (
+              <DateSelect
+                value={getDate(value) ?? null}
+                onChange={(date) => {
+                  onChange(date ? renderFormattedPayloadDate(date) : null);
+                  handleFormChange();
+                }}
+                maxDate={maxDate ?? undefined}
+                placeholder={t("start_date")}
+                icon={<CalendarOutline />}
+                weekStartsOn={userProfile?.start_of_the_week}
+                clearable
+                tabIndex={getIndex("start_date")}
+                variant="pill-md"
+                testId="create-work-item-start-date-select"
+              />
+            )}
           />
-        )}
-      />
-      <Controller
-        control={control}
-        name="target_date"
-        render={({ field: { value, onChange } }) => (
-          <DateSelect
-            value={getDate(value) ?? null}
-            onChange={(date) => {
-              onChange(date ? renderFormattedPayloadDate(date) : null);
-              handleFormChange();
-            }}
-            minDate={minDate ?? undefined}
-            placeholder={t("due_date")}
-            icon={<CalendarOutline />}
-            weekStartsOn={userProfile?.start_of_the_week}
-            clearable
-            tabIndex={getIndex("target_date")}
-            variant="pill-md"
-            testId="create-work-item-due-date-select"
+          <Controller
+            control={control}
+            name="target_date"
+            render={({ field: { value, onChange } }) => (
+              <DateSelect
+                value={getDate(value) ?? null}
+                onChange={(date) => {
+                  onChange(date ? renderFormattedPayloadDate(date) : null);
+                  handleFormChange();
+                }}
+                minDate={minDate ?? undefined}
+                placeholder={t("due_date")}
+                icon={<CalendarOutline />}
+                weekStartsOn={userProfile?.start_of_the_week}
+                clearable
+                tabIndex={getIndex("target_date")}
+                variant="pill-md"
+                testId="create-work-item-due-date-select"
+              />
+            )}
           />
-        )}
-      />
+        </>
+      )}
       {projectDetails?.cycle_view && projectId && (
         <Controller
           control={control}

@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "詳細オプション",
+    "all_day": "終日",
+    "day": "日",
+    "invalid": "日付と時刻を確認してください。"
+  },
   "delegate_development": "Agent に委任",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "現在この問題に取り組んでいます。緊急のサポートが必要な場合は、",

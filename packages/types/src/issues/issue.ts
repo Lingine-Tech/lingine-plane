@@ -66,6 +66,9 @@ export type TBaseIssue = {
 
   created_at: string;
   updated_at: string;
+  start_time?: string | null;
+  target_time?: string | null;
+  time_zone?: string | null;
   start_date: string | null;
   target_date: string | null;
   completed_at: string | null;
