@@ -32,6 +32,7 @@ import { NameDescriptionUpdateStatus } from "../issue-update-status";
 import { PeekOverviewProperties } from "../peek-overview/properties";
 import { IssueTitleInput } from "../title-input";
 import { DescriptionOverflow } from "./description-overflow";
+import { DevelopmentPanel } from "./development-panel";
 import { IssueDetailMetaRow } from "./detail-meta-row";
 import { IssueActivity } from "./issue-activity";
 import { IssueParentDetail } from "./parent";
@@ -223,6 +224,15 @@ export const IssueMainContent = observer(function IssueMainContent(props: Props)
         </div>
       </div>
 
+      {!isArchived && (
+        <DevelopmentPanel
+          key={issueId}
+          editable={isEditable}
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
+          issueId={issueId}
+        />
+      )}
       <IssueDetailWidgets
         workspaceSlug={workspaceSlug}
         projectId={projectId}

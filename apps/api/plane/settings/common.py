@@ -22,6 +22,7 @@ from corsheaders.defaults import default_headers
 
 # Module imports
 from plane.utils.url import is_valid_url
+from .development_integration import project_bindings
 
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -649,3 +650,6 @@ FEISHU_LOGIN_ENABLED = bool(
 LINGINE_PUBLIC_KEY = os.getenv("LINGINE_PUBLIC_KEY", "")
 
 FEISHU_JIT_ENABLED = FEISHU_LOGIN_ENABLED and os.getenv("FEISHU_JIT_ENABLED") == "1"
+
+DEVELOPMENT_WEBHOOK_SECRET = os.getenv("DEVELOPMENT_WEBHOOK_SECRET", "")
+DEVELOPMENT_PROJECTS = project_bindings(os.getenv("DEVELOPMENT_PROJECTS", "{}"))

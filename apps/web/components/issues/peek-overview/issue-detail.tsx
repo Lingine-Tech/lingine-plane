@@ -28,6 +28,7 @@ import { WorkItemVersionService } from "@/services/issue";
 import type { TIssueOperations } from "../issue-detail";
 import { DescriptionOverflow } from "../issue-detail/description-overflow";
 import { IssueDetailMetaRow } from "../issue-detail/detail-meta-row";
+import { DevelopmentPanel } from "../issue-detail/development-panel";
 import { IssueParentDetail } from "../issue-detail/parent";
 import { IssueReaction } from "../issue-detail/reactions";
 import { IssueTitleInput } from "../title-input";
@@ -123,6 +124,16 @@ export const PeekOverviewIssueDetails = observer(function PeekOverviewIssueDetai
         issueOperations={issueOperations}
         disabled={disabled || isArchived}
       />
+
+      {!isArchived && (
+        <DevelopmentPanel
+          key={`${workspaceSlug}/${issue.project_id}/${issueId}`}
+          preview
+          workspaceSlug={workspaceSlug}
+          projectId={issue.project_id}
+          issueId={issueId}
+        />
+      )}
 
       <DescriptionOverflow>
         <DescriptionInput
