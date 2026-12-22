@@ -11,7 +11,7 @@ import { Button } from "@makeplane/propel/components/button";
 import { API_BASE_URL } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { APIService } from "@/services/api.service";
-import { controls, createPoller, newerState, previewPulls } from "./development";
+import { actionPayload, controls, createPoller, newerState, previewPulls } from "./development";
 
 type Run = {
   id: string;
@@ -98,11 +98,16 @@ export function DevelopmentPanel({
   const latest = data.runs[0];
   const mode = controls(latest?.status);
   const selected = repo || Object.keys(data.repos)[0];
-  async function submit(action: string) {
+  async function submit(action: Parameters<typeof actionPayload>[0]) {
     setBusy(true);
     setNotice("");
     try {
-      await service.post(url, { action, repo: selected, text, id: latest?.id, version: latest?.version });
+      await service.post(url, {
+        ...actionPayload(action, text),
+        repo: selected,
+        id: latest?.id,
+        version: latest?.version,
+      });
       setText("");
     } catch {
       setNotice(t("error"));

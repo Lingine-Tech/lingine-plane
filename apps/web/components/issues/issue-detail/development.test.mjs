@@ -6,7 +6,16 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { controls } from "./development.ts";
+import { actionPayload, controls } from "./development.ts";
+
+test("only delegate and reply send the draft", () => {
+  for (const action of ["cancel", "retry"]) {
+    assert.deepEqual(actionPayload(action, "draft"), { action });
+  }
+  for (const action of ["delegate", "reply"]) {
+    assert.deepEqual(actionPayload(action, "draft"), { action, text: "draft" });
+  }
+});
 
 test("only pending questions accept replies and only failed or cancelled runs retry", () => {
   for (const status of ["queued", "running", "waiting"]) {

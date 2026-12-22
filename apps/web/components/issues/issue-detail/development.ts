@@ -8,6 +8,10 @@ export function previewPulls<T extends { kind: string }>(artifacts: T[]) {
   return artifacts.filter((item) => item.kind === "pr");
 }
 
+export function actionPayload(action: "delegate" | "reply" | "cancel" | "retry", text: string) {
+  return action === "delegate" || action === "reply" ? { action, text } : { action };
+}
+
 export function controls(status?: string) {
   const active = status === "queued" || status === "running" || status === "waiting";
   return {

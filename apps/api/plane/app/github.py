@@ -7,6 +7,7 @@ import hmac
 import json
 import os
 import re
+from collections import Counter
 
 from django.conf import settings
 from django.db import transaction
@@ -234,7 +235,18 @@ def ingest_organization(project, config, payload, trusted):
     issues = list(
         Issue.issue_objects.select_for_update(of=("self",)).filter(project=project, sequence_id__in=refs).order_by("pk")
     )
-    if not issues and not existing:
+    # Keep one revision per PR even when the first delivery has no matching issue.
+    # Empty markers never appear in issue queries or require a delivery log.
+    if not issues and not (existing and existing.issues):
+        marker = {"organization_id": config["organization"]["id"], "status": data["status"]}
+        if existing:
+            existing.revision, existing.data = revision, marker
+            existing.save(update_fields=["revision", "data"])
+        else:
+            # A historical link outside the current scope may occupy this key.
+            DevelopmentLink.objects.get_or_create(
+                project=project, repo=repo, key=key, defaults=dict(revision=revision, data=marker)
+            )
         return False
     removed = set(existing.issues if existing else ()) - set(refs)
     data.update(
@@ -255,7 +267,11 @@ def ingest_organization(project, config, payload, trusted):
         project=project,
         repo=repo,
         key=key,
-        defaults=dict(revision=revision, issues=sorted(i.sequence_id for i in issues), data=data),
+        defaults=dict(
+            revision=revision,
+            issues=sorted(i.sequence_id for i in issues),
+            data=data if issues else {"organization_id": data["organization_id"], "status": data["status"]},
+        ),
     )
     if config.get("link_only") or not trusted or data["status"] == "closed":
         return True
@@ -330,7 +346,12 @@ def organization_event(org_id, payload, digest):
     if GitHubDelivery.objects.filter(digest=digest).exists():
         return HttpResponse(status=204)
     changed = False
-    for project in Project.objects.select_for_update().filter(pk__in=projects, archived_at=None).order_by("pk"):
+    active = list(Project.objects.select_for_update().filter(pk__in=projects, archived_at=None).order_by("pk"))
+    identifiers = Counter(project.identifier.upper() for project in active)
+    for project in active:
+        # An organization webhook has no workspace discriminator.
+        if identifiers[project.identifier.upper()] != 1:
+            continue
         if ingest_organization(project, projects[str(project.id)], payload, trusted):
             changed = True
     if changed:

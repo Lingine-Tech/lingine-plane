@@ -135,7 +135,7 @@ class Development(BaseAPIView):
             return Response(status=400)
         action = data.get("action")
         last = runs.select_for_update().first()
-        text = message(data)
+        text = message(data) if action in ("delegate", "reply") else ""
         if action in ("delegate", "retry"):
             if last and last.status in ACTIVE:
                 return Response(status=409)

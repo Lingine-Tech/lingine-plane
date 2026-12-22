@@ -21,6 +21,7 @@ from plane.db.models import (
     Project,
     ProjectMember,
     State,
+    Workspace,
 )
 
 pytestmark = pytest.mark.unit
@@ -163,10 +164,13 @@ def test_agent(setup, api_client, create_user):
     assert agent("progress", id=key, version=3, text="testing").status_code == 200
     assert agent("pr", id=key, version=4, text="https://github.com/example/repo2/pull/4").status_code == 400
     assert agent("pr", id=key, version=4, text="https://github.com/example/repo1/pull/4").status_code == 200
-    assert human("cancel", id=key, version=5).status_code == 200
+    assert agent("question", id=key, version=5, text="Again?").status_code == 200
+    assert human("cancel", id=key, version=6, text="private draft").status_code == 200
+    assert AgentRun.objects.get(pk=key).events[-1]["text"] == ""
     assert agent("complete", id=key, version=5, text="done").status_code == 409
-    assert human("retry", id=key).status_code == 201
+    assert human("retry", id=key, text="private draft").status_code == 201
     retry = agent("claim").json()
+    assert AgentRun.objects.get(pk=retry["id"]).events[0]["text"] == "implement"
     assert agent("complete", id=retry["id"], version=1, text="done").status_code == 200
     assert issue.assignees.filter(pk=create_user.id).exists()
     ProjectMember.objects.filter(project=issue.project).update(role=5)
@@ -629,10 +633,11 @@ def test_organization_scope(organization, settings, monkeypatch, api_client):
     ]:
         send(3, 1, expected=403, **args)
     send(3, 1, event="push")
-    send(3, 1, title="XX-1 aEX-1 EX-2 EX-1A")
     send(3, 1, private=False, author="NONE")
     send(3, 1, private=False, head=6)
     assert not DevelopmentLink.objects.exists() and not GitHubDelivery.objects.exists()
+    send(3, 1, title="XX-1 aEX-1 EX-2 EX-1A")
+    assert not DevelopmentLink.objects.get(repo=3).issues
     assert send(3, 2, head=6) == "Todo"
     assert send(4, 2, name="example/repo-4_test.v2") == "Review"
     assert send(4, 3, "merged") == "待测试"
@@ -710,3 +715,36 @@ def test_organization_legacy_panel_and_permissions(organization, api_client):
     assert send(1, 2, "merged") == "待测试"
     ProjectMember.objects.filter(project=issue.project).update(is_active=False)
     assert api_client.get(panel).status_code in (403, 404)
+
+
+def test_organization_ambiguous_identifier(organization, settings, create_user):
+    issue, _, config, send = organization
+    workspace = Workspace.objects.create(name="Other", slug="other", owner=create_user)
+    project = Project.objects.create(name="Other", identifier="EX", workspace=workspace)
+    state = State.objects.create(project=project, name="Todo", group="unstarted")
+    other = Issue.objects.create(project=project, name="Other", state=state)
+    assert other.sequence_id == issue.sequence_id
+    settings.DEVELOPMENT_PROJECTS[str(project.id)] = dict(config, repos={})
+    assert send(3, 1) == "Todo"
+    assert not DevelopmentLink.objects.exists()
+    assert not GitHubDelivery.objects.exists()
+    del settings.DEVELOPMENT_PROJECTS[str(project.id)]
+    assert send(3, 1) == "Review"
+    assert not DevelopmentLink.objects.filter(project=project).exists()
+
+
+def test_organization_removal_arrives_first(organization, api_client):
+    issue, panel, _, send = organization
+    assert send(3, 3, title="private", body="unrelated") == "Todo"
+    assert send(3, 2) == "Todo"
+    assert send(3, 4, title="another") == "Todo"
+    assert not api_client.get(panel).json()["artifacts"]
+    assert not GitHubDelivery.objects.exists()
+    marker = DevelopmentLink.objects.get(project=issue.project, repo=3)
+    assert not marker.issues
+    assert marker.data == {"organization_id": 9, "status": "open"}
+    assert send(4, 1, "draft") == "In Progress"
+    assert send(3, 5) == "Review"
+    assert send(3, 6, title="removed") == "In Progress"
+    assert send(3, 5, title="old EX-1") == "In Progress"
+    assert len(api_client.get(panel).json()["artifacts"]) == 1
