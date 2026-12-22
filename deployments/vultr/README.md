@@ -64,12 +64,3 @@ needed, run `docker compose up -d --pull never --no-build --no-deps plane`
 from the Compose directory and repeat health checks. Retain the baseline,
 active and previous images. To retry a failed run, rerun all jobs for the
 current production head so verification and deployment share an attempt.
-
-## Manual exception for the first Web-first release
-
-Use [the locked acceptance procedure](handoff/ACCEPT.md) together with the
-[drain runbook](handoff/README.md) for the reviewed db.0131 transition only.
-It implements the prepare and check gates for three origins and a standalone
-proxy. Classic Plane.prepare/check, Compose replacement, base.json refresh
-and the interrupted-switch instructions above apply only to classic installs.
-Keep Actions deployment disabled throughout and after this handoff.
