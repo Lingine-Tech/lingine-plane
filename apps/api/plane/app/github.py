@@ -276,6 +276,9 @@ def organization_event(org_id, payload, digest):
     pr = payload["pull_request"]
     base = pr["base"]["repo"]
     name = repository["full_name"]
+    if not isinstance(name, str):
+        return HttpResponse(status=400)
+    owner, _, short = name.partition("/")
     if (
         type(org["id"]) is not int
         or org["id"] != org_id
@@ -284,10 +287,11 @@ def organization_event(org_id, payload, digest):
         or type(base["id"]) is not int
         or base["id"] != repository["id"]
         or base.get("full_name", name).lower() != name.lower()
-        or not re.fullmatch(r"[A-Za-z0-9-]+/(?!\.{1,2}$)[A-Za-z0-9_.-]+", name)
+        or not re.fullmatch(r"[A-Za-z0-9-]+", owner)
+        or short in (".", "..")
+        or not re.fullmatch(r"[A-Za-z0-9_.-]+", short)
     ):
         return HttpResponse(status=403)
-    owner, short = name.split("/")
     if (
         repository.get("name", short).lower() != short.lower()
         or repository["owner"].get("login", owner).lower() != owner.lower()
