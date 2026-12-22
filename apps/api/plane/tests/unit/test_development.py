@@ -21,6 +21,7 @@ from plane.db.models import (
     Project,
     ProjectMember,
     State,
+    Workspace,
 )
 
 pytestmark = pytest.mark.unit
@@ -163,10 +164,13 @@ def test_agent(setup, api_client, create_user):
     assert agent("progress", id=key, version=3, text="testing").status_code == 200
     assert agent("pr", id=key, version=4, text="https://github.com/example/repo2/pull/4").status_code == 400
     assert agent("pr", id=key, version=4, text="https://github.com/example/repo1/pull/4").status_code == 200
-    assert human("cancel", id=key, version=5).status_code == 200
+    assert agent("question", id=key, version=5, text="Again?").status_code == 200
+    assert human("cancel", id=key, version=6, text="private draft").status_code == 200
+    assert AgentRun.objects.get(pk=key).events[-1]["text"] == ""
     assert agent("complete", id=key, version=5, text="done").status_code == 409
-    assert human("retry", id=key).status_code == 201
+    assert human("retry", id=key, text="private draft").status_code == 201
     retry = agent("claim").json()
+    assert AgentRun.objects.get(pk=retry["id"]).events[0]["text"] == "implement"
     assert agent("complete", id=retry["id"], version=1, text="done").status_code == 200
     assert issue.assignees.filter(pk=create_user.id).exists()
     ProjectMember.objects.filter(project=issue.project).update(role=5)
@@ -629,10 +633,11 @@ def test_organization_scope(organization, settings, monkeypatch, api_client):
     ]:
         send(3, 1, expected=403, **args)
     send(3, 1, event="push")
-    send(3, 1, title="XX-1 aEX-1 EX-2 EX-1A")
     send(3, 1, private=False, author="NONE")
     send(3, 1, private=False, head=6)
     assert not DevelopmentLink.objects.exists() and not GitHubDelivery.objects.exists()
+    send(3, 1, title="XX-1 aEX-1 EX-2 EX-1A")
+    assert not DevelopmentLink.objects.get(repo=3).issues
     assert send(3, 2, head=6) == "Todo"
     assert send(4, 2, name="example/repo-4_test.v2") == "Review"
     assert send(4, 3, "merged") == "待测试"
@@ -710,3 +715,100 @@ def test_organization_legacy_panel_and_permissions(organization, api_client):
     assert send(1, 2, "merged") == "待测试"
     ProjectMember.objects.filter(project=issue.project).update(is_active=False)
     assert api_client.get(panel).status_code in (403, 404)
+
+
+def test_organization_ambiguous_identifier(organization, settings, create_user):
+    issue, _, config, send = organization
+    workspace = Workspace.objects.create(name="Other", slug="other", owner=create_user)
+    project = Project.objects.create(name="Other", identifier="EX", workspace=workspace)
+    state = State.objects.create(project=project, name="Todo", group="unstarted")
+    other = Issue.objects.create(project=project, name="Other", state=state)
+    assert other.sequence_id == issue.sequence_id
+    settings.DEVELOPMENT_PROJECTS[str(project.id)] = dict(config, repos={})
+    assert send(3, 1) == "Todo"
+    assert not DevelopmentLink.objects.exists()
+    assert not GitHubDelivery.objects.exists()
+    unique = Project.objects.create(name="Unique", identifier="OK", workspace=workspace)
+    todo = State.objects.create(project=unique, name="Todo", group="unstarted")
+    item = Issue.objects.create(project=unique, name="Unique", state=todo)
+    settings.DEVELOPMENT_PROJECTS[str(unique.id)] = dict(config, repos={})
+    assert send(4, 1, title="EX-1 OK-1") == "Todo"
+    link = DevelopmentLink.objects.get(repo=4)
+    assert link.project == unique and link.issues == [item.sequence_id]
+    del settings.DEVELOPMENT_PROJECTS[str(project.id)]
+    assert send(3, 1) == "Review"
+    assert not DevelopmentLink.objects.filter(project=project).exists()
+
+
+def test_organization_removal_arrives_first(organization, api_client):
+    issue, panel, _, send = organization
+    assert send(3, 3, title="private", body="unrelated") == "Todo"
+    assert send(3, 2) == "Todo"
+    assert send(3, 4, title="another") == "Todo"
+    assert not api_client.get(panel).json()["artifacts"]
+    assert not GitHubDelivery.objects.exists()
+    marker = DevelopmentLink.objects.get(project=issue.project, repo=3)
+    assert not marker.issues
+    assert marker.data == {"organization_id": 9, "status": "open"}
+    assert send(4, 1, "draft") == "In Progress"
+    assert send(3, 5) == "Review"
+    assert send(3, 6, title="removed") == "In Progress"
+    assert send(3, 5, title="old EX-1") == "In Progress"
+    assert len(api_client.get(panel).json()["artifacts"]) == 1
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("common", [False, True])
+def test_organization_same_second_edits(organization, reverse, common):
+    issue, _, _, send = organization
+    other = Issue.objects.create(project=issue.project, name="Other", state=issue.state)
+    titles = ["EX-1", ""]
+    if common:
+        titles = [f"{title} EX-{other.sequence_id}" for title in titles]
+    if reverse:
+        titles.reverse()
+    first_state = send(3, 1, title=titles[0])
+    for title in [titles[1], *titles]:
+        assert send(3, 1, title=title) == first_state
+        link = DevelopmentLink.objects.get(repo=3)
+        assert link.issues == ([other.sequence_id] if common else [])
+        if common:
+            assert not link.data["trusted"]
+        else:
+            assert link.data == {"organization_id": 9, "status": "open"}
+    assert send(3, 2, "draft") == "In Progress"
+    assert DevelopmentLink.objects.get(repo=3).issues == [issue.sequence_id]
+
+
+@pytest.mark.parametrize("repo", [1, 3])
+def test_organization_transfer(organization, api_client, repo):
+    issue, panel, config, send = organization
+    assert send(4, 1, "draft") == "In Progress"
+    # Leave another active PR that must not cause a transition on removal of a foreign link.
+    config["link_only"] = True
+    send(5, 2)
+    config["link_only"] = False
+    link = DevelopmentLink.objects.get(repo=5)
+    link.pk = None
+    link.repo = repo
+    link.data.update(organization_id=8, title="private", full_name="old/private", status="merged")
+    link.save()
+    assert len(api_client.get(panel).json()["artifacts"]) == 2
+    assert send(repo, 1) == "In Progress"
+    link.refresh_from_db()
+    assert link.data["organization_id"] == 8
+    assert send(repo, 4, title="removed") == "In Progress"
+    assert send(repo, 3) == "In Progress"
+    link.refresh_from_db()
+    assert link.issues == [] and link.data == {"organization_id": 9, "status": "open"}
+    assert send(repo, 5, head=99) == "In Progress"
+    link.refresh_from_db()
+    assert not link.data["trusted"] and link.data["title"] == "EX-1"
+    assert send(repo, 6) == "Review"
+    link.refresh_from_db()
+    assert link.data["trusted"]
+    link.data.update(organization_id=8, title="private", full_name="old/private")
+    link.save()
+    send(repo, 6, title="EX-1 after transfer")
+    link.refresh_from_db()
+    assert link.issues == [] and link.data == {"organization_id": 9, "status": "open"}
