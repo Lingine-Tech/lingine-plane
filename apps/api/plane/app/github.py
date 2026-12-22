@@ -174,7 +174,7 @@ def ingest(project, repo, event, p, config):
 
 
 def project_links(project, config):
-    scope = Q(repo__in=config["repos"])
+    scope = Q(repo__in=config["repos"]) & ~Q(data__has_key="organization_id")
     if org := config.get("organization"):
         scope |= Q(data__organization_id=org["id"])
     return DevelopmentLink.objects.filter(scope, project=project)
@@ -227,26 +227,37 @@ def ingest_organization(project, config, payload, trusted):
     repo = repository["id"]
     links = project_links(project, config)
     key, revision, refs, data = next(records("pull_request", payload, project.identifier))
-    existing = links.filter(repo=repo, key=key).first()
-    if existing and (
-        existing.revision >= revision or (existing.data["status"] == "merged" and data["status"] != "merged")
-    ):
-        return
+    # The project lock serializes deliveries. Compare against the physical unique key
+    # even when a repository transfer has put the row outside the current scope.
+    identity = dict(project=project, repo=repo, key=key)
+    existing = DevelopmentLink.objects.select_for_update().filter(**identity).first()
+    marker = {"organization_id": config["organization"]["id"], "status": data["status"]}
+    if existing:
+        if existing.revision > revision:
+            return
+        visible = links.filter(pk=existing.pk).exists()
+        if existing.revision == revision:
+            # Same-second edits are unordered. Never add references or advance state on a tie.
+            common = sorted(set(existing.issues).intersection(refs)) if visible else []
+            resolved = marker
+            if common:
+                resolved = existing.data.copy()
+                if existing.issues != refs or not trusted or resolved["base"] != data["base"]:
+                    resolved["trusted"] = False
+            if existing.issues != common or existing.data != resolved:
+                existing.issues, existing.data = common, resolved
+                existing.save(update_fields=["issues", "data"])
+            return False
+        if not visible:
+            existing = None
+        elif existing.data["status"] == "merged" and data["status"] != "merged":
+            return
     issues = list(
         Issue.issue_objects.select_for_update(of=("self",)).filter(project=project, sequence_id__in=refs).order_by("pk")
     )
-    # Keep one revision per PR even when the first delivery has no matching issue.
     # Empty markers never appear in issue queries or require a delivery log.
     if not issues and not (existing and existing.issues):
-        marker = {"organization_id": config["organization"]["id"], "status": data["status"]}
-        if existing:
-            existing.revision, existing.data = revision, marker
-            existing.save(update_fields=["revision", "data"])
-        else:
-            # A historical link outside the current scope may occupy this key.
-            DevelopmentLink.objects.get_or_create(
-                project=project, repo=repo, key=key, defaults=dict(revision=revision, data=marker)
-            )
+        DevelopmentLink.objects.update_or_create(**identity, defaults=dict(revision=revision, issues=[], data=marker))
         return False
     removed = set(existing.issues if existing else ()) - set(refs)
     data.update(
@@ -264,14 +275,8 @@ def ingest_organization(project, config, payload, trusted):
         link.data["full_name"] = data["full_name"]
         link.save(update_fields=["data"])
     DevelopmentLink.objects.update_or_create(
-        project=project,
-        repo=repo,
-        key=key,
-        defaults=dict(
-            revision=revision,
-            issues=sorted(i.sequence_id for i in issues),
-            data=data if issues else {"organization_id": data["organization_id"], "status": data["status"]},
-        ),
+        **identity,
+        defaults=dict(revision=revision, issues=sorted(i.sequence_id for i in issues), data=data if issues else marker),
     )
     if config.get("link_only") or not trusted or data["status"] == "closed":
         return True
