@@ -15,6 +15,8 @@ import { ChevronLeftOutline, ChevronRightOutline } from "@makeplane/propel/icons
 import type { TSupportedFilterForUpdate } from "@plane/types";
 import { Row } from "@plane/blocks/layout";
 // icons
+import { useUser } from "@/hooks/store/user";
+import { todayIn } from "../../schedule";
 import { useCalendarView } from "@/hooks/store/use-calendar-view";
 import type { ICycleIssuesFilter } from "@/store/issue/cycle";
 import type { IModuleIssuesFilter } from "@/store/issue/module";
@@ -58,7 +60,7 @@ export const CalendarHeader = observer(function CalendarHeader(props: ICalendarH
       const previousWeekDate = new Date(
         activeWeekDate.getFullYear(),
         activeWeekDate.getMonth(),
-        activeWeekDate.getDate() - 7
+        activeWeekDate.getDate() - (calendarLayout === "day" ? 1 : 7)
       );
 
       issueCalendarView.updateCalendarFilters({
@@ -82,7 +84,7 @@ export const CalendarHeader = observer(function CalendarHeader(props: ICalendarH
       const nextWeekDate = new Date(
         activeWeekDate.getFullYear(),
         activeWeekDate.getMonth(),
-        activeWeekDate.getDate() + 7
+        activeWeekDate.getDate() + (calendarLayout === "day" ? 1 : 7)
       );
 
       issueCalendarView.updateCalendarFilters({
@@ -91,8 +93,9 @@ export const CalendarHeader = observer(function CalendarHeader(props: ICalendarH
     }
   };
 
+  const zone = useUser().data?.user_timezone;
   const handleToday = () => {
-    const today = new Date();
+    const today = zone ? new Date(todayIn(zone) + "T12:00") : new Date();
     const firstDayOfCurrentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 
     issueCalendarView.updateCalendarFilters({

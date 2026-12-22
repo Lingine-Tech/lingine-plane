@@ -10,6 +10,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
+import { ScheduleEditor } from "../schedule-editor";
+import { timed, validSchedule } from "../schedule";
 import { FormProvider, useForm } from "react-hook-form";
 // editor
 import { ETabIndices, DEFAULT_WORK_ITEM_FORM_VALUES } from "@plane/constants";
@@ -230,6 +232,10 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
     )
       return;
 
+    if (!validSchedule(formData)) {
+      setToast({ type: "error", title: t("work_item_schedule.invalid") });
+      return;
+    }
     const submitData = !data?.id
       ? formData
       : {
@@ -416,7 +422,23 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
               />
             </DialogBody>
             <div className="shrink-0">
+              <ScheduleEditor
+                disabled={isDisabled}
+                value={{
+                  start_date: watch("start_date"),
+                  target_date: watch("target_date"),
+                  start_time: watch("start_time"),
+                  target_time: watch("target_time"),
+                  time_zone: watch("time_zone"),
+                }}
+                onChange={(schedule) => {
+                  for (const field of Object.keys(schedule) as (keyof typeof schedule)[])
+                    setValue(field, schedule[field], { shouldDirty: true });
+                  handleFormChange();
+                }}
+              />
               <IssueDefaultProperties
+                timed={timed({ start_time: watch("start_time"), target_time: watch("target_time") })}
                 control={control}
                 id={data?.id}
                 projectId={projectId}

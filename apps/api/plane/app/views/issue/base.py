@@ -34,6 +34,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 # Module imports
+from plane.utils.issue_schedule import DateChangeSerializer, calendar_issues
 from plane.app.permissions import ROLE, allow_permission
 from plane.app.serializers import (
     IssueCreateSerializer,
@@ -185,6 +186,9 @@ class IssueListEndpoint(BaseAPIView):
                 "priority",
                 "start_date",
                 "target_date",
+                "start_time",
+                "target_time",
+                "time_zone",
                 "sequence_id",
                 "project_id",
                 "parent_id",
@@ -280,7 +284,7 @@ class IssueViewSet(BaseViewSet):
         issue_queryset = self.get_queryset()
 
         # Apply rich filters
-        issue_queryset = self.filter_queryset(issue_queryset)
+        issue_queryset = calendar_issues(self.filter_queryset(issue_queryset), request.GET.get("calendar_range"))
 
         # Apply legacy filters
         issue_queryset = issue_queryset.filter(**filters, **extra_filters)
@@ -450,6 +454,9 @@ class IssueViewSet(BaseViewSet):
                     "priority",
                     "start_date",
                     "target_date",
+                    "start_time",
+                    "target_time",
+                    "time_zone",
                     "sequence_id",
                     "project_id",
                     "parent_id",
@@ -883,6 +890,9 @@ class IssuePaginatedViewSet(BaseViewSet):
             "priority",
             "start_date",
             "target_date",
+            "start_time",
+            "target_time",
+            "time_zone",
             "sequence_id",
             "project_id",
             "parent_id",
@@ -1108,25 +1118,6 @@ class IssueDetailEndpoint(BaseAPIView):
 
 
 class IssueBulkUpdateDateEndpoint(BaseAPIView):
-    def validate_dates(self, current_start, current_target, new_start, new_target):
-        """
-        Validate that start date is before target date.
-        """
-        from datetime import datetime
-
-        start = new_start or current_start
-        target = new_target or current_target
-
-        # Convert string dates to datetime objects if they're strings
-        if isinstance(start, str):
-            start = datetime.strptime(start, "%Y-%m-%d").date()
-        if isinstance(target, str):
-            target = datetime.strptime(target, "%Y-%m-%d").date()
-
-        if start and target and start > target:
-            return False
-        return True
-
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def post(self, request, slug, project_id):
         updates = request.data.get("updates", [])
@@ -1149,17 +1140,13 @@ class IssueBulkUpdateDateEndpoint(BaseAPIView):
 
             start_date = update.get("start_date")
             target_date = update.get("target_date")
-            validate_dates = self.validate_dates(issue.start_date, issue.target_date, start_date, target_date)
-            if not validate_dates:
-                return Response(
-                    {"message": "Start date cannot exceed target date"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
             new_dates = {
                 field: value for field, value in (("start_date", start_date), ("target_date", target_date)) if value
             }
             if new_dates:
+                dates = DateChangeSerializer(issue, data=new_dates, partial=True)
+                dates.is_valid(raise_exception=True)
+                new_dates = dates.validated_data
                 old_dates = {field: getattr(issue, field) for field in new_dates}
                 for field, value in new_dates.items():
                     setattr(issue, field, value)
@@ -1174,7 +1161,7 @@ class IssueBulkUpdateDateEndpoint(BaseAPIView):
                 partial(
                     issue_activity.delay,
                     type="issue.activity.updated",
-                    requested_data=json.dumps(new_dates),
+                    requested_data=json.dumps(new_dates, cls=DjangoJSONEncoder),
                     current_instance=json.dumps(old_dates, cls=DjangoJSONEncoder),
                     issue_id=str(issue_id),
                     actor_id=str(request.user.id),

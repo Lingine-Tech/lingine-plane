@@ -124,7 +124,12 @@ export const CalendarOptionsDropdown = observer(function CalendarOptionsDropdown
           onValueChange={(value) => handleLayoutChange(value as TCalendarLayouts)}
         >
           {Object.entries(CALENDAR_LAYOUTS).map(([layout, layoutDetails]) => (
-            <MenuRadioItem key={layout} value={layout} label={layoutDetails.title} closeOnClick={isMobile} />
+            <MenuRadioItem
+              key={layout}
+              value={layout}
+              label={layout === "day" ? t("work_item_schedule.day") : layoutDetails.title}
+              closeOnClick={isMobile}
+            />
           ))}
         </MenuRadioGroup>
         <MenuSeparator />

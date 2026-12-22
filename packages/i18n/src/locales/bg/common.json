@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "Разширени опции",
+    "all_day": "Цял ден",
+    "day": "Ден",
+    "invalid": "Проверете датите и часовете."
+  },
   "delegate_development": "Делегиране на Agent",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "Работим по проблема. Ако се нуждаете от незабавна помощ,",

@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "進階選項",
+    "all_day": "全天",
+    "day": "日",
+    "invalid": "請檢查日期和時間。"
+  },
   "delegate_development": "委派給 Agent",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "我們正在處理此問題。如果您需要緊急協助，",

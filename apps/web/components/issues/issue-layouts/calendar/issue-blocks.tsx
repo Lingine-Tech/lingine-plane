@@ -5,8 +5,8 @@
  */
 
 import { observer } from "mobx-react";
-import { useTranslation } from "@plane/i18n";
-import type { TIssue, TPaginationData } from "@plane/types";
+
+import type { TIssue } from "@plane/types";
 // components
 import { renderFormattedPayloadDate } from "@plane/utils";
 // helpers
@@ -18,9 +18,6 @@ import { CalendarQuickAddIssueActions } from "./quick-add-issue-actions";
 
 type Props = {
   date: Date;
-  loadMoreIssues: (dateString: string) => void;
-  getPaginationData: (groupId: string | undefined) => TPaginationData | undefined;
-  getGroupIssueCount: (groupId: string | undefined) => number | undefined;
   issueIdList: string[];
   quickActions: TRenderQuickActions;
   isDragDisabled?: boolean;
@@ -39,7 +36,6 @@ export const CalendarIssueBlocks = observer(function CalendarIssueBlocks(props: 
     date,
     issueIdList,
     quickActions,
-    loadMoreIssues,
     isDragDisabled = false,
     enableQuickIssueCreate,
     disableIssueCreation,
@@ -51,22 +47,11 @@ export const CalendarIssueBlocks = observer(function CalendarIssueBlocks(props: 
     isEpic = false,
   } = props;
   const formattedDatePayload = renderFormattedPayloadDate(date);
-  const { t } = useTranslation();
-
   const {
-    issues: { getGroupIssueCount, getPaginationData, getIssueLoader },
+    issues: { getIssueLoader },
   } = useIssuesStore();
-
   if (!formattedDatePayload) return null;
-
-  const dayIssueCount = getGroupIssueCount(formattedDatePayload, undefined, false);
-  const nextPageResults = getPaginationData(formattedDatePayload, undefined)?.nextPageResults;
   const isPaginating = !!getIssueLoader(formattedDatePayload);
-
-  const shouldLoadMore =
-    nextPageResults === undefined && dayIssueCount !== undefined
-      ? issueIdList?.length < dayIssueCount
-      : !!nextPageResults;
 
   return (
     <>
@@ -98,18 +83,6 @@ export const CalendarIssueBlocks = observer(function CalendarIssueBlocks(props: 
             addIssuesToView={addIssuesToView}
             isEpic={isEpic}
           />
-        </div>
-      )}
-
-      {shouldLoadMore && !isPaginating && (
-        <div className="flex items-center px-2.5 py-1">
-          <button
-            type="button"
-            className="w-min rounded-sm px-1.5 py-1 text-caption-sm-medium whitespace-nowrap text-accent-primary hover:bg-layer-1 hover:text-accent-secondary"
-            onClick={() => loadMoreIssues(formattedDatePayload)}
-          >
-            {t("common.load_more")}
-          </button>
         </div>
       )}
     </>

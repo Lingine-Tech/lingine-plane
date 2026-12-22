@@ -55,6 +55,9 @@ class DraftIssue(WorkspaceBaseModel):
     )
     start_date = models.DateField(null=True, blank=True)
     target_date = models.DateField(null=True, blank=True)
+    start_time = models.TimeField(null=True, blank=True)
+    target_time = models.TimeField(null=True, blank=True)
+    time_zone = models.CharField(max_length=64, null=True, blank=True)
     assignees = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
         blank=True,

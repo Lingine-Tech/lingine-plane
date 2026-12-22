@@ -10,13 +10,15 @@ import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element
 import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import { observer } from "mobx-react";
 import { setToast } from "@plane/blocks/toast";
-import type { TGroupedIssues, TIssue, TIssueMap, TPaginationData, ICalendarDate } from "@plane/types";
+import type { TGroupedIssues, TIssue, TIssueMap, ICalendarDate } from "@plane/types";
 // types
 // ui
 // components
 import { cn, renderFormattedPayloadDate } from "@plane/utils";
 import { highlightIssueOnDrop } from "@/components/issues/issue-layouts/utils";
 // helpers
+import { useUser } from "@/hooks/store/user";
+import { todayIn } from "../../schedule";
 import { MONTHS_LIST } from "@plane/constants";
 // helpers
 // types
@@ -32,9 +34,6 @@ type Props = {
   date: ICalendarDate;
   issues: TIssueMap | undefined;
   groupedIssueIds: TGroupedIssues;
-  loadMoreIssues: (dateString: string) => void;
-  getPaginationData: (groupId: string | undefined) => TPaginationData | undefined;
-  getGroupIssueCount: (groupId: string | undefined) => number | undefined;
   enableQuickIssueCreate?: boolean;
   disableIssueCreation?: boolean;
   quickAddCallback?: (projectId: string | null | undefined, data: TIssue) => Promise<TIssue | undefined>;
@@ -59,9 +58,6 @@ export const CalendarDayTile = observer(function CalendarDayTile(props: Props) {
     date,
     issues,
     groupedIssueIds,
-    loadMoreIssues,
-    getPaginationData,
-    getGroupIssueCount,
     quickActions,
     enableQuickIssueCreate,
     disableIssueCreation,
@@ -79,6 +75,7 @@ export const CalendarDayTile = observer(function CalendarDayTile(props: Props) {
 
   const calendarLayout = issuesFilterStore?.issueFilters?.displayFilters?.calendar?.layout ?? "month";
 
+  const zone = useUser().data?.user_timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const formattedDatePayload = renderFormattedPayloadDate(date.date);
 
   const dayTileRef = useRef<HTMLDivElement | null>(null);
@@ -135,7 +132,7 @@ export const CalendarDayTile = observer(function CalendarDayTile(props: Props) {
   if (!formattedDatePayload) return null;
   const issueIds = groupedIssueIds?.[formattedDatePayload];
 
-  const isToday = date.date.toDateString() === new Date().toDateString();
+  const isToday = formattedDatePayload === todayIn(zone);
   const isSelectedDate = date.date.toDateString() == selectedDate.toDateString();
 
   const isWeekend = [0, 6].includes(date.date.getDay());
@@ -146,29 +143,27 @@ export const CalendarDayTile = observer(function CalendarDayTile(props: Props) {
 
   return (
     <>
-      <div ref={dayTileRef} className="group relative flex h-full w-full flex-col">
+      <div ref={dayTileRef} className="group relative flex min-h-6 w-full flex-col">
         {/* header */}
-        <div
-          className={`hidden flex-shrink-0 items-center justify-end gap-1 px-2 py-1.5 text-right text-caption-sm-regular md:flex ${
-            isMonthLayout // if month layout, highlight current month days
-              ? date.is_current_month
-                ? "font-medium"
-                : "text-tertiary"
-              : "font-medium" // if week layout, highlight all days
-          } ${isWeekend ? "bg-layer-1" : "bg-layer-transparent"} `}
-        >
-          {date.date.getDate() === 1 && <span>{MONTHS_LIST[date.date.getMonth() + 1].shortTitle}</span>}
-          {isToday ? (
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent-primary text-on-color">
-              {date.date.getDate()}
-            </span>
-          ) : (
-            <>{date.date.getDate()}</>
-          )}
-        </div>
+        {isMonthLayout && (
+          <div
+            className={`hidden flex-shrink-0 items-center justify-end gap-1 px-2 py-1.5 text-right text-caption-sm-regular md:flex ${
+              date.is_current_month ? "font-medium" : "text-tertiary"
+            } ${isWeekend ? "bg-layer-1" : "bg-layer-transparent"} `}
+          >
+            {date.date.getDate() === 1 && <span>{MONTHS_LIST[date.date.getMonth() + 1].shortTitle}</span>}
+            {isToday ? (
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent-primary text-on-color">
+                {date.date.getDate()}
+              </span>
+            ) : (
+              <>{date.date.getDate()}</>
+            )}
+          </div>
+        )}
 
         {/* content */}
-        <div className="hidden h-full w-full md:block">
+        <div className={isMonthLayout ? "hidden max-h-52 w-full overflow-auto md:block" : "w-full"}>
           <div
             className={cn(
               `h-full w-full select-none ${isDraggingOver ? `${draggingOverBackground} opacity-70` : normalBackground}`,
@@ -181,9 +176,6 @@ export const CalendarDayTile = observer(function CalendarDayTile(props: Props) {
               date={date.date}
               issueIdList={issueIds}
               quickActions={quickActions}
-              loadMoreIssues={loadMoreIssues}
-              getPaginationData={getPaginationData}
-              getGroupIssueCount={getGroupIssueCount}
               isDragDisabled={readOnly}
               addIssuesToView={addIssuesToView}
               disableIssueCreation={disableIssueCreation}
@@ -197,25 +189,27 @@ export const CalendarDayTile = observer(function CalendarDayTile(props: Props) {
         </div>
 
         {/* Mobile view content */}
-        <button
-          type="button"
-          onClick={() => setSelectedDate(date.date)}
-          className={cn(
-            "mx-auto flex h-full w-full cursor-pointer flex-col items-center justify-start py-2.5 text-body-xs-medium opacity-80 md:hidden",
-            {
-              "bg-layer-2": !isWeekend,
-            }
-          )}
-        >
-          <span
-            className={cn("flex size-6 items-center justify-center rounded-full", {
-              "bg-accent-primary text-on-color": isSelectedDate,
-              "bg-accent-primary/10 text-accent-primary": isToday && !isSelectedDate,
-            })}
+        {isMonthLayout && (
+          <button
+            type="button"
+            onClick={() => setSelectedDate(date.date)}
+            className={cn(
+              "mx-auto flex h-full w-full cursor-pointer flex-col items-center justify-start py-2.5 text-body-xs-medium opacity-80 md:hidden",
+              {
+                "bg-layer-2": !isWeekend,
+              }
+            )}
           >
-            {date.date.getDate()}
-          </span>
-        </button>
+            <span
+              className={cn("flex size-6 items-center justify-center rounded-full", {
+                "bg-accent-primary text-on-color": isSelectedDate,
+                "bg-accent-primary/10 text-accent-primary": isToday && !isSelectedDate,
+              })}
+            >
+              {date.date.getDate()}
+            </span>
+          </button>
+        )}
       </div>
     </>
   );

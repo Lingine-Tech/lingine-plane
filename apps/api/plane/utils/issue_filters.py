@@ -261,6 +261,9 @@ def filter_start_date(params, issue_filter, method, prefix=""):
 
 def filter_target_date(params, issue_filter, method, prefix=""):
     if method == "GET":
+        if params.get("calendar_range") and params.get("target_date") in ("None", "null"):
+            issue_filter[f"{prefix}target_date__isnull"] = True
+            return issue_filter
         target_dates = params.get("target_date").split(",")
         if len(target_dates) and "" not in target_dates:
             date_filter(

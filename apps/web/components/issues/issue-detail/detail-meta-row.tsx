@@ -4,6 +4,8 @@
  * See the LICENSE file for details.
  */
 
+import { ScheduleEditor } from "../schedule-editor";
+import { timed } from "../schedule";
 import { observer } from "mobx-react";
 // plane imports
 import { DueDateOutline, StartDateOutline } from "@makeplane/propel/icons";
@@ -101,53 +103,62 @@ export const IssueDetailMetaRow = observer(function IssueDetailMetaRow(props: Pr
           />
         </div>
 
-        <PropertyDivider />
-
-        <div className="flex w-full items-center px-1">
-          <DateSelect
-            testId="work-item-start-date-select"
-            placeholder={t("common.order_by.start_date")}
-            value={getDate(issue.start_date) ?? null}
-            onChange={(val) =>
-              issueOperations.update(workspaceSlug, projectId, issueId, {
-                start_date: val ? renderFormattedPayloadDate(val) : null,
-              })
-            }
-            maxDate={maxDate}
-            disabled={disabled}
-            clearable
-            icon={<StartDateOutline />}
-            weekStartsOn={userProfile?.start_of_the_week}
-            variant="select-ghost-lg"
-            showTooltip
-            tooltipHeading={t("common.order_by.start_date")}
-          />
-        </div>
-
-        <PropertyDivider />
-
-        <div className="flex w-full items-center px-1">
-          <DateSelect
-            testId="work-item-due-date-select"
-            placeholder={t("common.order_by.due_date")}
-            value={getDate(issue.target_date) ?? null}
-            onChange={(val) =>
-              issueOperations.update(workspaceSlug, projectId, issueId, {
-                target_date: val ? renderFormattedPayloadDate(val) : null,
-              })
-            }
-            minDate={minDate}
-            disabled={disabled}
-            clearable
-            className={getIssueDueDateClassName(issue.target_date, stateDetails?.group)}
-            icon={<DueDateOutline />}
-            weekStartsOn={userProfile?.start_of_the_week}
-            variant="select-ghost-lg"
-            showTooltip
-            tooltipHeading={t("common.order_by.due_date")}
-          />
-        </div>
+        {!timed(issue) && (
+          <>
+            {" "}
+            <PropertyDivider />
+            <div className="flex w-full items-center px-1">
+              <DateSelect
+                testId="work-item-start-date-select"
+                placeholder={t("common.order_by.start_date")}
+                value={getDate(issue.start_date) ?? null}
+                onChange={(val) =>
+                  issueOperations.update(workspaceSlug, projectId, issueId, {
+                    start_date: val ? renderFormattedPayloadDate(val) : null,
+                  })
+                }
+                maxDate={maxDate}
+                disabled={disabled}
+                clearable
+                icon={<StartDateOutline />}
+                weekStartsOn={userProfile?.start_of_the_week}
+                variant="select-ghost-lg"
+                showTooltip
+                tooltipHeading={t("common.order_by.start_date")}
+              />
+            </div>
+            <PropertyDivider />
+            <div className="flex w-full items-center px-1">
+              <DateSelect
+                testId="work-item-due-date-select"
+                placeholder={t("common.order_by.due_date")}
+                value={getDate(issue.target_date) ?? null}
+                onChange={(val) =>
+                  issueOperations.update(workspaceSlug, projectId, issueId, {
+                    target_date: val ? renderFormattedPayloadDate(val) : null,
+                  })
+                }
+                minDate={minDate}
+                disabled={disabled}
+                clearable
+                className={getIssueDueDateClassName(issue.target_date, stateDetails?.group)}
+                icon={<DueDateOutline />}
+                weekStartsOn={userProfile?.start_of_the_week}
+                variant="select-ghost-lg"
+                showTooltip
+                tooltipHeading={t("common.order_by.due_date")}
+              />
+            </div>
+          </>
+        )}
       </div>
+      <ScheduleEditor
+        key={issueId}
+        value={issue}
+        staged
+        disabled={disabled}
+        onChange={(schedule) => issueOperations.update(workspaceSlug, projectId, issueId, schedule)}
+      />
     </div>
   );
 });

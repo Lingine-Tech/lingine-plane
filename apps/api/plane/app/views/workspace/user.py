@@ -30,6 +30,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 
+from plane.utils.issue_schedule import calendar_issues
 from plane.app.permissions import ROLE, WorkspaceEntityPermission, WorkspaceViewerPermission
 
 # Module imports
@@ -166,7 +167,7 @@ class WorkspaceUserProfileIssuesEndpoint(BaseAPIView):
         )
 
         # Apply filtering from filterset
-        issue_queryset = self.filter_queryset(issue_queryset)
+        issue_queryset = calendar_issues(self.filter_queryset(issue_queryset), request.GET.get("calendar_range"))
 
         # Apply legacy filters
         issue_queryset = issue_queryset.filter(**filters)

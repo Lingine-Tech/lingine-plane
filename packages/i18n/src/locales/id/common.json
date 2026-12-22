@@ -1,4 +1,10 @@
 {
+  "work_item_schedule": {
+    "advanced": "Opsi lanjutan",
+    "all_day": "Sepanjang hari",
+    "day": "Hari",
+    "invalid": "Periksa tanggal dan waktu."
+  },
   "delegate_development": "Delegasikan ke Agent",
   "cloud_maintenance_message": {
     "we_are_working_on_this_if_you_need_immediate_assistance": "Kami sedang mengerjakan ini. Jika Anda memerlukan bantuan segera,",

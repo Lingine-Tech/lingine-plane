@@ -11,6 +11,7 @@ from django.db import IntegrityError
 from rest_framework import serializers
 
 # Module imports
+from plane.utils.issue_schedule import ScheduleFields, validate_schedule
 from plane.db.models import (
     Issue,
     IssueType,
@@ -43,7 +44,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 
 
-class IssueSerializer(BaseSerializer):
+class IssueSerializer(ScheduleFields, BaseSerializer):
     """
     Comprehensive work item serializer with full relationship management.
 
@@ -92,12 +93,7 @@ class IssueSerializer(BaseSerializer):
         return fields
 
     def validate(self, data):
-        if (
-            data.get("start_date", None) is not None
-            and data.get("target_date", None) is not None
-            and data.get("start_date", None) > data.get("target_date", None)
-        ):
-            raise serializers.ValidationError("Start date cannot exceed target date")
+        validate_schedule(data, self.instance)
 
         try:
             if data.get("description_html", None) is not None:
