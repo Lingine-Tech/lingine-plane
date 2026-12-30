@@ -2,6 +2,23 @@
 
 The GitHub receiver and optional web delegation are off by default. The existing Plane session and origin checks apply to the panel, including Feishu sessions. Work item assignment is independent of delegation. This implementation draws on [Linear GitHub](https://linear.app/docs/github), [Agents in Linear](https://linear.app/docs/agents-in-linear) and [Agent sessions](https://linear.app/developers/agent-interaction). It uses Plane endpoints, without a Linear account.
 
+## 按项目获取本人负责的工单
+
+个人 API Token 和公用 MCP 的签名请求均按当前员工身份查询。部署 Plane 后，在公用 Lingine MCP 读取 `skill://lingine-plane/SKILL.md`，调用 `query_work_items` 并传 `{"workspace":"demo","project":"QA","scope":"mine","status":"open"}`。省略 status 沿用原有 MCP 查询，包含历史工单。
+
+普通 HTTP 客户端可用个人设置中的 API Token 调用同一查询。将站点根地址、工作区 slug、项目代号或 UUID 和令牌分别配置为以下环境变量。
+
+```bash
+curl --fail-with-body -sS -G "$PLANE_URL/api/v1/workspaces/$PLANE_WORKSPACE/work-items/mine/" \
+  -H "X-Api-Key: $PLANE_API_KEY" \
+  --data-urlencode "project=$PLANE_PROJECT" --data-urlencode "status=open"
+```
+
+- 省略 project 时汇总工作区内本人可见且分配给本人的工单。项目代号忽略大小写，空值或重复传入 project 返回 400。已归档、草稿、Intake 待分诊项和已删除数据均排除。
+- status 默认 open，另支持 all、backlog、unstarted、started、completed、cancelled。priority 支持 urgent、high、medium、low、none。updated_after 只查询更新时间晚于给定 ISO 8601 时间的工单。
+- order_by 默认 priority，另支持 target_date、sequence_id、updated_at、-updated_at。per_page 默认 20，最大 100。当 next_page_results 为真时把 next_cursor 作为 cursor 续查，保持筛选和排序一致。
+- 使用 results 中的 project.id 和 id 拼出 `/api/v1/workspaces/{slug}/projects/{project_id}/work-items/{id}/`，读取详情、按项目状态 UUID 更新 state、通过 comments/ 和 links/ 写回结果。查询只读，多个客户端可见同一任务。需要互斥执行时使用下文的 MCP 租约。
+
 ## 员工使用示例
 
 在已打开、已授权的 Agent 中分两次说明需求。

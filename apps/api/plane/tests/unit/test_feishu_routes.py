@@ -20,5 +20,9 @@ def test_route_limits(settings):
     assert not feishu.allowed_route("DELETE", prefix + "work-items/")
     assert not feishu.allowed_route("POST", prefix + "members/")
     assert feishu.allowed_route("GET", "/api/v1/workspaces/other/projects-lite/")
+    mine = "/api/v1/workspaces/other/work-items/mine/"
+    assert feishu.allowed_route("GET", mine)
+    assert not feishu.allowed_route("POST", mine)
+    assert not feishu.allowed_route("GET", mine + "other/")
     for slug in ("", "..", "a/b", "a%2Fb", "a" * 49):
         assert not feishu.allowed_route("GET", f"/api/v1/workspaces/{slug}/projects-lite/")

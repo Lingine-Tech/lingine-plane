@@ -280,7 +280,7 @@ def allowed_route(method, path):
     if not prefix:
         return False
     relative = path[prefix.end() :]
-    if method == "GET" and re.fullmatch(r"projects-lite/|work-items/[\w-]+-\d+/", relative):
+    if method == "GET" and re.fullmatch(r"projects-lite/|work-items/mine/|work-items/[\w-]+-\d+/", relative):
         return True
     project = re.fullmatch(r"projects/[a-f0-9-]{36}/(.*)", relative)
     if not project:

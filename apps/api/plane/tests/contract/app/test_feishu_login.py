@@ -18,6 +18,7 @@ from plane.db.models import (
     FeishuLoginIdentity,
     FeishuUserBinding,
     Issue,
+    IssueAssignee,
     Project,
     ProjectMember,
     State,
@@ -172,6 +173,13 @@ def test_signed_workspace_access(client, account, proof, mocker):
     assert get(states).status_code == 403
     ProjectMember.objects.create(project=project, member=account.user, role=15)
     assert get(states).status_code == 200
+    state = State.objects.create(project=project, name="Ready", group="unstarted")
+    issue = Issue.objects.create(project=project, state=state, name="Assigned")
+    IssueAssignee.objects.create(project=project, issue=issue, assignee=account.user)
+    mine = root + f"work-items/mine/?project={project.pk}&status=open"
+    assert [row["id"] for row in get(mine).json()["results"]] == [str(issue.pk)]
+    assert get(source + "work-items/mine/?project=PRV").json()["results"] == []
+    assert client.get(mine, **proof(path=root + "work-items/mine/")).status_code == 403
     assert [item["id"] for item in get(listing).json()["results"]] == [str(project.pk)]
     assert [item["id"] for item in get(source + "projects-lite/").json()["results"]] == [str(original.pk)]
     assert get(source + f"projects/{project.pk}/states/").status_code == 403
@@ -180,6 +188,7 @@ def test_signed_workspace_access(client, account, proof, mocker):
     assert client.get(listing, **proof(path=listing, source=wrong)).status_code == 403
     member.is_active = False
     member.save()
+    assert get(mine).status_code == 403
     assert get(states).status_code == 403
     member.is_active = True
     member.save()
