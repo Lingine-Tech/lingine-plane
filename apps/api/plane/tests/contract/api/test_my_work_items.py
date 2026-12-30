@@ -113,6 +113,9 @@ def test_filter_before_paging(api_key_client, mine, workspace, create_user):
     assert first["total_count"] == 2
     assert first["results"][0]["id"] == str(high.pk)
     second = api_key_client.get(mine, {"per_page": 1, "cursor": first["next_cursor"]}).json()
+    assert api_key_client.get(mine, {"per_page": 1, "page": 2}).json() == second
+    assert api_key_client.get(mine, {"per_page": 1, "page": 3}).json()["results"] == []
+    assert api_key_client.get(mine, {"page": 2, "cursor": first["next_cursor"]}).status_code == 400
     assert not second["next_page_results"]
     assert second["results"][0]["id"] == str(low.pk)
     for params, count in [
@@ -131,6 +134,8 @@ def test_requires_authentication(api_client, mine):
 def test_bad_filters(api_key_client, mine):
     for key in ("status", "priority", "order_by", "updated_after", "cursor", "per_page"):
         assert api_key_client.get(mine, {key: "invalid"}).status_code == 400
+    for page in ("", 0, -1, "bad", 2147483648):
+        assert api_key_client.get(mine, {"page": page}).status_code == 400
     assert api_key_client.get(mine, {"project_id": "QA"}).status_code == 400
     assert api_key_client.get(mine, {"project": ""}).status_code == 400
     assert api_key_client.get(mine, {"project": ["QA", "WEB"]}).status_code == 400

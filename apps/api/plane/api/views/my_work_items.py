@@ -16,6 +16,7 @@ from plane.app.permissions import WorkspaceEntityPermission
 from plane.db.models import Issue, IssueAssignee, IssueLabel, Project
 from plane.db.models.state import StateGroup
 from plane.utils.issue_schedule import ScheduleFields
+from plane.utils.order_queryset import PRIORITY_ORDER, STATE_ORDER
 from plane.utils.openapi import CURSOR_PARAMETER, PER_PAGE_PARAMETER, create_paginated_response
 
 
@@ -23,8 +24,9 @@ class MyWorkItemFilters(serializers.Serializer):
     project = serializers.CharField(
         required=False, help_text="Project identifier or UUID. Omit for all visible projects."
     )
-    status = serializers.ChoiceField(
-        choices=["open", "all", "backlog", "unstarted", "started", "completed", "cancelled"], default="open"
+    status = serializers.ChoiceField(choices=["open", "all", *STATE_ORDER], default="open")
+    page = serializers.IntegerField(
+        required=False, min_value=1, max_value=2147483647, help_text="One-based page number, exclusive with cursor."
     )
     priority = serializers.ChoiceField(choices=Issue.PRIORITY_CHOICES, required=False)
     updated_after = serializers.DateTimeField(required=False)
@@ -131,7 +133,7 @@ class MyWorkItemsEndpoint(BaseAPIView):
 
         order = params["order_by"]
         if order == "priority":
-            order = Case(*[When(priority=value, then=rank) for rank, (value, _) in enumerate(Issue.PRIORITY_CHOICES)])
+            order = Case(*[When(priority=value, then=rank) for rank, value in enumerate(PRIORITY_ORDER)])
         issues = (
             issues.select_related("project", "state")
             .defer("description_json", "description_binary", "description_html", "description_stripped")
@@ -156,6 +158,7 @@ class MyWorkItemsEndpoint(BaseAPIView):
         return self.paginate(
             request,
             queryset=issues,
+            page_number=params.get("page"),
             default_per_page=20,
             max_per_page=100,
             on_results=lambda rows: self.get_serializer(rows, many=True).data,

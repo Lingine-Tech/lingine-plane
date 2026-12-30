@@ -86,6 +86,8 @@ from plane.utils.path_validator import sanitize_filename
 from plane.utils.order_queryset import (
     ACTIVITY_ORDER_BY_ALLOWLIST,
     ISSUE_ORDER_BY_ALLOWLIST,
+    PRIORITY_ORDER,
+    STATE_ORDER,
     sanitize_order_by,
 )
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
@@ -422,10 +424,6 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         # only see work items they created -- mirrors IssueViewSet.list.
         restricted_guest = is_restricted_guest(request.user.id, project_id, slug)
 
-        # Custom ordering for priority and state
-        priority_order = ["urgent", "high", "medium", "low", "none"]
-        state_order = ["backlog", "unstarted", "started", "completed", "cancelled"]
-
         # Reject any field not in the allowlist before it reaches .order_by().
         # An unrecognised value is replaced with the safe default, preventing
         # ORM order_by injection via relational traversal (GHSA-p885-6jpg-cr2p).
@@ -467,7 +465,7 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
 
         # Priority Ordering
         if order_by_param == "priority" or order_by_param == "-priority":
-            priority_order = priority_order if order_by_param == "priority" else priority_order[::-1]
+            priority_order = PRIORITY_ORDER if order_by_param == "priority" else PRIORITY_ORDER[::-1]
             issue_queryset = issue_queryset.annotate(
                 priority_order=Case(
                     *[When(priority=p, then=Value(i)) for i, p in enumerate(priority_order)],
@@ -482,7 +480,7 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             "-state__name",
             "-state__group",
         ]:
-            state_order = state_order if order_by_param in ["state__name", "state__group"] else state_order[::-1]
+            state_order = STATE_ORDER if order_by_param in ["state__name", "state__group"] else STATE_ORDER[::-1]
             issue_queryset = issue_queryset.annotate(
                 state_order=Case(
                     *[When(state__group=state_group, then=Value(i)) for i, state_group in enumerate(state_order)],
