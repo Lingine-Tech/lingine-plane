@@ -15,6 +15,13 @@ def test_route_limits(settings):
     settings.FEISHU_WORKSPACE_SLUG = "source"
     project_id = uuid4()
     prefix = f"/api/v1/workspaces/target-2/projects/{project_id}/"
+    lease = prefix + f"work-items/{project_id}/lease/"
+    points = prefix + f"estimates/{project_id}/estimate-points/"
+    assert feishu.allowed_route("GET", lease)
+    assert feishu.allowed_route("POST", lease)
+    assert not feishu.allowed_route("PATCH", lease)
+    assert feishu.allowed_route("GET", points)
+    assert not feishu.allowed_route("POST", points)
     assert feishu.allowed_route("GET", prefix + "cycles/")
     assert feishu.allowed_route("POST", prefix + f"cycles/{project_id}/transfer-issues/")
     assert not feishu.allowed_route("DELETE", prefix + "work-items/")

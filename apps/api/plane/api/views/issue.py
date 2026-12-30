@@ -74,6 +74,7 @@ from plane.db.models import (
     IssueComment,
     IssueLink,
     IssueRelation,
+    ModuleIssue,
     Label,
     Project,
     ProjectMember,
@@ -245,6 +246,23 @@ def visible_issue_q(user):
     )
 
 
+def work_item_detail(issue, fields, expand):
+    data = IssueSerializer(issue, fields=fields, expand=expand).data
+    if expand and "modules" in expand:
+        data["modules"] = list(
+            ModuleIssue.objects.filter(
+                issue=issue,
+                project_id=issue.project_id,
+                workspace_id=issue.workspace_id,
+                module__workspace_id=issue.workspace_id,
+                module__project_id=issue.project_id,
+                module__archived_at__isnull=True,
+                module__deleted_at__isnull=True,
+            ).values_list("module_id", flat=True)
+        )
+    return Response(data)
+
+
 class WorkspaceIssueAPIEndpoint(BaseAPIView):
     """
     This viewset provides `retrieveByIssueId` on workspace level
@@ -322,10 +340,7 @@ class WorkspaceIssueAPIEndpoint(BaseAPIView):
             )
             if guest_cannot_view_issue(request.user.id, issue, slug):
                 raise Issue.DoesNotExist()
-            return Response(
-                IssueSerializer(issue, fields=self.fields, expand=self.expand).data,
-                status=status.HTTP_200_OK,
-            )
+            return work_item_detail(issue, self.fields, self.expand)
 
 
 class IssueListCreateAPIEndpoint(BaseAPIView):
@@ -663,10 +678,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         ).get(workspace__slug=slug, project_id=project_id, pk=pk)
         if guest_cannot_view_issue(request.user.id, issue, slug):
             raise Issue.DoesNotExist()
-        return Response(
-            IssueSerializer(issue, fields=self.fields, expand=self.expand).data,
-            status=status.HTTP_200_OK,
-        )
+        return work_item_detail(issue, self.fields, self.expand)
 
     @work_item_docs(
         operation_id="put_work_item",

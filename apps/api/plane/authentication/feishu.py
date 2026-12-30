@@ -287,9 +287,9 @@ def allowed_route(method, path):
         return False
     routes = {
         "GET": r"|(?:project-members-lite|modules-lite|states|cycles|work-items)/"
-        r"|work-items/[a-f0-9-]{36}/(?:links/)?|cycles/[a-f0-9-]{36}/(?:cycle-issues/)?"
-        r"|modules/[a-f0-9-]{36}/module-issues/",
-        "POST": r"work-items/|work-items/[a-f0-9-]{36}/links/|cycles/[a-f0-9-]{36}/(?:cycle|transfer)-issues/"
+        r"|work-items/[a-f0-9-]{36}/(?:links/|lease/)?|cycles/[a-f0-9-]{36}/(?:cycle-issues/)?"
+        r"|modules/[a-f0-9-]{36}/module-issues/|estimates/[a-f0-9-]{36}/estimate-points/",
+        "POST": r"work-items/|work-items/[a-f0-9-]{36}/(?:links|lease)/|cycles/[a-f0-9-]{36}/(?:cycle|transfer)-issues/"
         r"|modules/[a-f0-9-]{36}/module-issues/",
         "PATCH": r"work-items/[a-f0-9-]{36}/",
     }

@@ -5,13 +5,15 @@
 from uuid import UUID
 
 from django.db.models import Case, F, Prefetch, When
-from drf_spectacular.utils import extend_schema
+from django.utils import timezone
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers
 
 from plane.api.serializers.project import ProjectLiteSerializer
 from plane.api.serializers.state import StateLiteSerializer
 from plane.api.views.base import BaseAPIView
 from plane.api.views.issue import visible_issue_q
+from plane.api.views.work_item_lease import LeaseStatus, snapshot
 from plane.app.permissions import WorkspaceEntityPermission
 from plane.db.models import Issue, IssueAssignee, IssueLabel, Project
 from plane.db.models.state import StateGroup
@@ -55,6 +57,7 @@ class MyWorkItemSerializer(ScheduleFields, serializers.ModelSerializer):
     project = ProjectLiteSerializer(fields=["id", "identifier", "name"], read_only=True)
     state = StateLiteSerializer(read_only=True)
     identifier = serializers.SerializerMethodField()
+    lease = serializers.SerializerMethodField()
     labels = serializers.SlugRelatedField(source="label_issue", slug_field="label__name", many=True, read_only=True)
     assignees = AssignedUserSerializer(source="issue_assignee", many=True, read_only=True)
 
@@ -63,6 +66,7 @@ class MyWorkItemSerializer(ScheduleFields, serializers.ModelSerializer):
         fields = [
             "id",
             "identifier",
+            "lease",
             "sequence_id",
             "name",
             "project",
@@ -77,6 +81,10 @@ class MyWorkItemSerializer(ScheduleFields, serializers.ModelSerializer):
             "time_zone",
             "updated_at",
         ]
+
+    @extend_schema_field(LeaseStatus)
+    def get_lease(self, issue):
+        return snapshot(getattr(issue, "work_lease", None), timezone.now())
 
     def get_identifier(self, issue) -> str:
         return f"{issue.project.identifier}-{issue.sequence_id}"
@@ -135,8 +143,14 @@ class MyWorkItemsEndpoint(BaseAPIView):
         if order == "priority":
             order = Case(*[When(priority=value, then=rank) for rank, value in enumerate(PRIORITY_ORDER)])
         issues = (
-            issues.select_related("project", "state")
-            .defer("description_json", "description_binary", "description_html", "description_stripped")
+            issues.select_related("project", "state", "work_lease")
+            .defer(
+                "description_json",
+                "description_binary",
+                "description_html",
+                "description_stripped",
+                "work_lease__token_digest",
+            )
             .prefetch_related(
                 Prefetch(
                     "issue_assignee",
