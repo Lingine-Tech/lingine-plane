@@ -4,6 +4,8 @@
 
 from django.urls import path
 
+from plane.api.views.estimate import EstimatePointListCreateAPIEndpoint
+from plane.app.permissions import ProjectEntityPermission, WorkspaceMemberPermission
 from plane.api.views import (
     ProjectListCreateAPIEndpoint,
     ProjectListLiteAPIEndpoint,
@@ -13,6 +15,13 @@ from plane.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/estimates/<uuid:estimate_id>/estimate-points/",
+        EstimatePointListCreateAPIEndpoint.as_view(
+            http_method_names=["get"], permission_classes=[WorkspaceMemberPermission, ProjectEntityPermission]
+        ),
+        name="project-estimate-points",
+    ),
     path(
         "workspaces/<str:slug>/projects/",
         ProjectListCreateAPIEndpoint.as_view(http_method_names=["get", "post"]),

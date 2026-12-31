@@ -146,9 +146,8 @@ class APITokenLogMiddleware:
             return
 
         try:
-            # User imports contain initial passwords. Keep the audit metadata,
-            # but do not persist either body, including on validation failures.
-            redact_bodies = getattr(request.resolver_match, "url_name", None) == "users-import"
+            # Keep initial passwords and private lease credentials out of API logs.
+            redact_bodies = getattr(request.resolver_match, "url_name", None) in {"users-import", "work-item-lease"}
             log_data = {
                 # Tokenize the (high-entropy) API key into a stable, non-reversible
                 # identifier so logs can be correlated to a token without ever

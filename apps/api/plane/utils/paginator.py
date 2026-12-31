@@ -675,16 +675,20 @@ class BasePaginator:
         sub_group_by_fields=None,
         count_filter=None,
         total_count_queryset=None,
+        page_number=None,
         **paginator_kwargs,
     ):
         """Paginate the request"""
         per_page = self.get_per_page(request, default_per_page, max_per_page)
-        # Convert the cursor value to integer and float from string
-        input_cursor = None
-        try:
-            input_cursor = cursor_cls.from_string(request.GET.get(self.cursor_name, f"{per_page}:0:0"))
-        except ValueError:
-            raise ParseError(detail="Invalid cursor parameter.")
+        if page_number is not None:
+            if self.cursor_name in request.GET or page_number < 1:
+                raise ParseError(detail="Use either a positive page number or a cursor.")
+            input_cursor = cursor_cls(per_page, page_number - 1)
+        else:
+            try:
+                input_cursor = cursor_cls.from_string(request.GET.get(self.cursor_name, f"{per_page}:0:0"))
+            except ValueError:
+                raise ParseError(detail="Invalid cursor parameter.")
 
         # cursor is "value:offset:is_prev": value is a page size from 0 to the effective
         # maximum page size, offset is a non-negative page index.

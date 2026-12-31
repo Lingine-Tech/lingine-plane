@@ -37,3 +37,26 @@ class AgentRun(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["status", "created"])]
+
+
+class WorkItemLease(models.Model):
+    issue = models.OneToOneField("db.Issue", primary_key=True, on_delete=models.CASCADE, related_name="work_lease")
+    owner = models.ForeignKey("db.User", on_delete=models.CASCADE)
+    token_digest = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    progress = models.PositiveSmallIntegerField(default=0)
+
+
+class WorkItemLeaseOperation(models.Model):
+    """Deduplicate retries even after the lease is released or taken over."""
+
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE)
+    user = models.ForeignKey("db.User", on_delete=models.CASCADE)
+    operation_id = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    result = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["issue", "user", "operation_id"], name="unique_work_lease_operation")
+        ]

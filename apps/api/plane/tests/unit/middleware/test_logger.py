@@ -72,6 +72,16 @@ class TestAPITokenLogMiddleware:
         assert self.COOKIE not in log_data["headers"]
         assert "[REDACTED]" in log_data["headers"]
 
+    def test_lease_bodies_redacted_on_error(self, middleware, request_factory):
+        request = request_factory.post("/api/v1/", HTTP_X_API_KEY=self.API_KEY)
+        request.user = AnonymousUser()
+        request.api_key_authenticated = True
+        request.resolver_match = Mock(url_name="work-item-lease")
+        with patch("plane.middleware.logger.process_logs") as process_logs:
+            middleware.process_request(request, HttpResponse(b"secret", status=400), request_body=b"secret")
+            data = process_logs.delay.call_args.kwargs["log_data"]
+            assert data["body"] == data["response_body"] == "[REDACTED]"
+
     def test_no_log_without_api_key(self, middleware, request_factory):
         request = request_factory.get("/api/v1/workspaces/")
         request.user = AnonymousUser()

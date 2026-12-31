@@ -2,14 +2,46 @@
 
 The GitHub receiver and optional web delegation are off by default. The existing Plane session and origin checks apply to the panel, including Feishu sessions. Work item assignment is independent of delegation. This implementation draws on [Linear GitHub](https://linear.app/docs/github), [Agents in Linear](https://linear.app/docs/agents-in-linear) and [Agent sessions](https://linear.app/developers/agent-interaction). It uses Plane endpoints, without a Linear account.
 
+## 按项目获取本人负责的工单
+
+个人 API Token 和公用 MCP 的签名请求均按当前员工身份查询。部署 Plane 后，在公用 Lingine MCP 读取 `skill://lingine-plane/SKILL.md`，调用 `query_work_items` 并传 `{"workspace":"demo","project":"QA","scope":"mine","status":"open"}`。MCP 的 scope=mine 统一走下方接口。省略 status 对应 status=all 和 order_by=sequence_id，兼容含历史工单的查询。
+
+普通 HTTP 客户端可用个人设置中的 API Token 调用同一查询。将站点根地址、工作区 slug、项目代号或 UUID 和令牌分别配置为以下环境变量。
+
+```bash
+curl --fail-with-body -sS -G "$PLANE_URL/api/v1/workspaces/$PLANE_WORKSPACE/work-items/mine/" \
+  -H "X-Api-Key: $PLANE_API_KEY" \
+  --data-urlencode "project=$PLANE_PROJECT" --data-urlencode "status=open"
+```
+
+- 省略 project 时汇总工作区内本人可见且分配给本人的工单。项目代号忽略大小写，空值或重复传入 project 返回 400。已归档、草稿、Intake 待分诊项和已删除数据均排除。
+- status 默认 open，另支持 all、backlog、unstarted、started、completed、cancelled。priority 支持 urgent、high、medium、low、none。updated_after 只查询更新时间晚于给定 ISO 8601 时间的工单。
+- order_by 默认 priority，另支持 target_date、sequence_id、updated_at、-updated_at。per_page 默认 20，最大 100。可直接传 page（从 1 开始）读取目标页，或在 next_page_results 为真时把 next_cursor 作为 cursor 续查。page 和 cursor 二选一，保持筛选和排序一致。
+- 使用 results 中的 project.id 和 id 拼出 `/api/v1/workspaces/{slug}/projects/{project_id}/work-items/{id}/`，读取详情、按项目状态 UUID 更新 state、通过 comments/ 和 links/ 写回结果。每行 lease 给出占用和进度，优先选择 active=false 的工单。查询只读，多个客户端可见同一任务。需要互斥执行时使用下方租约。
+
+## REST 和 MCP 共用的工单租约
+
+先在 apps/api 执行 `uv run python manage.py migrate`，部署 Plane 后再升级 MCP。工作区和项目的有效成员按工单可见范围查询。写操作要求项目成员或管理员。持有租约的员工身份来自认证，工单负责人保持原值。
+
+在工单详情路径后追加 `lease/`。GET 返回 active、owner（员工 UUID 或 null）、expires（Unix 秒，失效为 0）和 progress。POST 在同一工单上串行处理，认领时直接以 POST 结果为准。请求示例中的两个 UUID 均由客户端随机生成。
+
+```json
+{"action":"claim","lease":"<会话私有 UUID>","operation_id":"<操作 UUID>"}
+```
+
+- claim 占用 15 分钟，renew 从当前时间续租 15 分钟。progress 额外传整数 progress（0–99），保留原到期时间。release 释放并保留进度。finish 要求工单已进入 completed 组，将进度置为 100 并释放。已完成和已取消的工单拒绝新认领。
+- 同一会话沿用 lease。每次变更新建 operation_id，网络中断时用原参数原号重试。check 仅校验当前员工与私有 lease，可省略 operation_id。变更前可用 check 核实占用。状态、评论和链接接口独立校验权限，租约用于参与该协议的客户端之间协调。
+- HTTP 409 的 error 为 reserved 时换一张工单或等交接，stale_lease 时停止写入并重新核对。operation_id_reused 表示同一员工在此工单复用了不同参数，completion_state_required 表示尚未完成，closed_work_item 表示已关闭。
+- 详情加 `?expand=modules` 可读有效模块 UUID。读取项目的 estimate 后，GET 项目路径下的 `estimates/{estimate_id}/estimate-points/` 获取全部配置档位。
+
 ## 员工使用示例
 
 在已打开、已授权的 Agent 中分两次说明需求。
 
-1. 「用 Lingine MCP 查询我在 example 工作区 EX 项目中负责的未完成工单。列出编号、标题和状态，先不要认领。」Agent 用 `query_work_items` 的 `scope=mine` 分页，按需回读详情与状态。本人列表也可能包含已完成项。
+1. 「用 Lingine MCP 查询我在 example 工作区 EX 项目中负责的未完成工单。列出编号、标题和状态，先不要认领。」Agent 用 `query_work_items` 的 `scope=mine` 和 `status=open` 分页，按需回读详情。
 2. 「请检查 EX-42 的范围和占用，仅认领这张已有工单。不要新建、改派、推送或创建 PR。」Agent 先读详情与 `prepare_development` 结果，再用现有工单 UUID 调用 `claim_work`。若其他会话已持有有效租约，停止并协调。后续需要关联已有 PR 时，明确给出该 PR 的完整链接。
 
-领取不会打开新会话或启动本地执行器。租约只在原会话中保存，不要粘贴到评论或 PR。交接时用 `release` 释放。若只看到查询和建单等 Plane 工具，请连接具备工程权限的完整 Lingine MCP 并刷新工具目录。
+领取不会打开新会话或启动本地执行器。私有 lease 只在原会话中保存，不要粘贴到评论或 PR。交接时用 `release` 释放。若只看到查询和建单等 Plane 工具，请连接具备工程权限的完整 Lingine MCP 并刷新工具目录。
 
 ## Configure the receiving API
 
@@ -118,12 +150,12 @@ With `link_only` absent or false, closed unmerged PRs do not count. Fork PRs blo
 
 ## Claim existing work from an open Agent
 
-Use the existing Lingine MCP connection authenticated as the employee. If the client lists only the four Plane tools, reconnect to the full MCP endpoint and refresh the tool catalog. Check that the engineering tools are visible. Bind the same employee identity in Plane and check workspace and project membership. No Plane runner token is needed. The MCP service owns the lease and operation journal. Plane remains the work item and link store.
+Use the existing Lingine MCP connection authenticated as the employee. If the client lists only the four Plane tools, reconnect to the full MCP endpoint and refresh the tool catalog. Check that the engineering tools are visible. Bind the same employee identity in Plane and check workspace and project membership. No Plane runner token is needed. Plane stores work item leases, progress and links. MCP keeps its engineering operation journal.
 
 1. Call `query_work_items` with `{"workspace":"example","project":"EX","scope":"mine"}`. Follow `next_page` and check `incomplete`. For details make a separate call with `workspace`, `project` and `item` only. Read the returned UUID, parent, assignees and acceptance criteria. Never infer a new assignment from a comment or webhook.
 2. Call `prepare_development` with the original `requirement`, project, normalized `goal`, and relevant branch, paths and contracts. Review active leases, overlapping work and missing evidence. Preparation is read-only. An incomplete search does not establish that no one else is working on the goal.
 3. After the employee selects an existing item, call `claim_work` with `action=claim`, `project`, the existing `item` UUID, stable `goal`, `parent` UUID for a child, required repository names, dependencies and scope. **Always include the existing UUID for this workflow.** Omitting it can create a work item. Generate an independent private UUID v4 lease in this session and a fresh UUID v4 operation_id. Use `execute=false` for preview. Actual calls execute by default. Respect `confirmation_required` for shared ownership or actions involving others. A successful claim preserves the human assignees.
-4. Keep the same lease, project, goal and parent. Use a fresh operation_id for each new action. Repeat an uncertain request with the original operation_id and arguments. On `reserved` stop and coordinate. Do not change goal to bypass a reservation. Renew before 900 seconds with `renew`, report 0–99 via `progress`, and `release` when handing off. Keep the journal and its locks together on a single MCP host. An independent journal cannot enforce the same reservation.
+4. Keep the same lease, project, goal and parent. Use a fresh operation_id for each new action. Repeat an uncertain request with the original operation_id and arguments. On `reserved` stop and coordinate. Do not change goal to bypass a reservation. Renew before 900 seconds with `renew`, report 0–99 via `progress`, and `release` when handing off. Keep the journal and its locks together on a single MCP host. Independent journals share item leases through Plane. Branch, path, contract and goal coordination requires a shared MCP journal.
 5. With separate permission to publish, put the exact Plane URL returned by the claim on its own line in the PR body. Call `claim_work` with `action=link` and `pr` set to the full pull request URL. The panel shows mapped GitHub links as `linked` until a verified event supplies the PR state. A link alone cannot update status. A standard Plane link and a matching webhook card appear once.
 6. A trusted relay can submit `action=event` to MCP with the original UTF-8 webhook payload and GitHub signature while the lease is active. Configure its matching secret separately. Never send secrets, signatures or raw private payloads to an untrusted model. The Plane webhook does not forward to MCP. MCP checks the backlink and synchronizes the state group, preserving the current state when already in that group. When several started states exist, configure Plane's `open` rule and deliver to Plane first so MCP can resolve the intended state. Check the returned `plane_state`. If rate limited, respect Retry-After and retry the same operation with a fresh transport signature.
 7. Keep merge targets nonterminal for MCP projects. Use `待测试` for dev. Do not map main to Done when acceptance must remain explicit. After testing and resolving dependencies, use the MCP `accept` action with verification, a registered PR and expected and target state UUIDs only after the required human confirmation. A lease does not authorize pushes, merges or deployment.

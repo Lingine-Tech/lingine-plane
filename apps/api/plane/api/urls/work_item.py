@@ -4,6 +4,8 @@
 
 from django.urls import path
 
+from plane.api.views.my_work_items import MyWorkItemsEndpoint
+from plane.api.views.work_item_lease import WorkItemLeaseEndpoint
 from plane.api.views import (
     IssueListCreateAPIEndpoint,
     IssueDetailAPIEndpoint,
@@ -86,6 +88,16 @@ old_url_patterns = [
 
 # New url patterns with work-items as the prefix
 new_url_patterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:issue_id>/lease/",
+        WorkItemLeaseEndpoint.as_view(http_method_names=["get", "post"]),
+        name="work-item-lease",
+    ),
+    path(
+        "workspaces/<str:slug>/work-items/mine/",
+        MyWorkItemsEndpoint.as_view(http_method_names=["get"]),
+        name="my-work-items",
+    ),
     path(
         "workspaces/<str:slug>/work-items/search/",
         IssueSearchEndpoint.as_view(http_method_names=["get"]),
